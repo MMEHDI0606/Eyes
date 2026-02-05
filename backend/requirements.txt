@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+mastodon.py
+pycountry
+google-generativeai
