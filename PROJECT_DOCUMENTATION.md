@@ -2,7 +2,7 @@
 **"Intelligence, Not Just Information."**
 
 ## Elevator Pitch
-**Eyes** is a next-generation news intelligence interface that transforms the chaotic Mastodon "fediverse" into a clean, cinematic, and AI-curated intelligence stream. Unlike traditional RSS readers or social feeds, Eyes uses Google's latest **Gemini 3.0 Flash** models to read, understand, categorize, and perform sentiment analysis on every single news item in real-time, giving you the clarity of an editor-in-chief in your pocket.
+**Eyes** is a next-generation news intelligence interface that transforms the chaotic Mastodon "fediverse" into a clean, cinematic, and AI-curated intelligence stream. Unlike traditional RSS readers or social feeds, Eyes uses Google's latest **Gemini 3 Flash Preview** models to read, understand, categorize, and perform sentiment analysis on every single news item in real-time, giving you the clarity of an editor-in-chief in your pocket.
 
 ---
 
@@ -23,7 +23,7 @@
 ### **Backend (The Brain)**
 - **Runtime**: Python 3.10+
 - **API Framework**: FastAPI (`uvicorn`)
-- **AI Engine**: `google-genai` (Gemini 3.0 Flash)
+- **AI Engine**: `google-genai` (Gemini 3 Flash Preview)
 - **Data Source**: Mastodon API (`mastodon.py`) for decentralized journalist feeds.
 - **Utilities**: `pydantic` (Data Validation).
 

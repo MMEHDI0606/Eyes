@@ -172,7 +172,7 @@ def analyze_content_with_ai(content: str, client) -> dict:
         """
         
         response = client.models.generate_content(
-            model='gemini-3.0-flash',
+            model='gemini-3-flash-preview',
             contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type='application/json'
@@ -214,7 +214,7 @@ class GeminiDeepEngine:
             
             # New API Call (google.genai)
             response = self.client.models.generate_content(
-                model='gemini-3.0-flash', # Upgrade to 3.0
+                model='gemini-3-flash-preview', # User requested preview
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type='application/json'
@@ -259,7 +259,7 @@ class GeminiDeepEngine:
             """
              
             response = self.client.models.generate_content(
-                model='gemini-3.0-flash',
+                model='gemini-3-flash-preview',
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type='application/json'
