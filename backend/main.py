@@ -141,17 +141,22 @@ class Post(BaseModel):
 # --- GEMINI INTELLIGENCE ENGINE (Migrated to google.genai) ---
 # Migration Note: Support for `google.generativeai` has ended. Switched to `google.genai`.
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 # API Key Configuration
-# Note: In production, use os.getenv("GEMINI_API_KEY")
-GEMINI_API_KEY = "AIzaSyBtmEQK7NXFcBfDELA8dbg7QAE-z3McllM"
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 client = None
 
-if "PASTE" in GEMINI_API_KEY:
-    print("WARNING: Key not set (Placeholder detected).")
+if not GEMINI_API_KEY:
+    print("WARNING: Key not set in .env file.")
 else:
     try:
         client = genai.Client(api_key=GEMINI_API_KEY)
-        print(f"SUCCESS: Gemini Client Initialized with key starting {GEMINI_API_KEY[:5]}...")
+#        print(f"SUCCESS: Gemini Client Initialized") # redacted logging
+    except Exception as e:
+        print(f"Error initializing Gemini Client: {e}")
     except Exception as e:
         print(f"Error initializing Gemini Client: {e}")
 
@@ -172,7 +177,7 @@ def analyze_content_with_ai(content: str, client) -> dict:
         """
         
         response = client.models.generate_content(
-            model='gemini-3-flash-preview',
+            model='gemini-2.5-flash',
             contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type='application/json'
@@ -214,7 +219,7 @@ class GeminiDeepEngine:
             
             # New API Call (google.genai)
             response = self.client.models.generate_content(
-                model='gemini-3-flash-preview', # User requested preview
+                model='gemini-2.5-flash', # Upgrade to 2.5
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type='application/json'
@@ -259,7 +264,7 @@ class GeminiDeepEngine:
             """
              
             response = self.client.models.generate_content(
-                model='gemini-3-flash-preview',
+                model='gemini-2.5-flash',
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type='application/json'
