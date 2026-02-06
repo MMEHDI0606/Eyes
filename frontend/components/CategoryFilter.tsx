@@ -1,9 +1,8 @@
 import React from 'react';
 import { FlatList, Text, TouchableOpacity, StyleSheet, View, useColorScheme } from 'react-native';
 import { Colors } from '@/constants/theme';
-import { FlowGradient } from './FlowGradient';
 
-const CATEGORIES = ["All", "Global", "Tech", "Fitness", "Sports", "Politics", "Business", "Science", "Entertainment", "Local"];
+const CATEGORIES = ["All", "Breaking", "Must See", "Trending", "Global", "Tech", "Fitness", "Sports", "Politics", "Business", "Science", "Entertainment", "Local"];
 
 interface CategoryFilterProps {
     selectedCategory: string;
@@ -12,13 +11,11 @@ interface CategoryFilterProps {
 
 export function CategoryFilter({ selectedCategory, onSelectCategory }: CategoryFilterProps) {
     const colorScheme = useColorScheme();
+    const isDark = colorScheme === 'dark';
     const theme = Colors[colorScheme ?? 'light'];
 
     return (
         <View style={styles.container}>
-            <View style={StyleSheet.absoluteFill}>
-                <FlowGradient height={70} />
-            </View>
             <FlatList
                 horizontal
                 data={CATEGORIES}
@@ -32,8 +29,8 @@ export function CategoryFilter({ selectedCategory, onSelectCategory }: CategoryF
                             style={[
                                 styles.button,
                                 {
-                                    backgroundColor: isSelected ? theme.tint : 'rgba(0,0,0,0.3)', // Glassy
-                                    borderColor: isSelected ? theme.tint : 'rgba(255,255,255,0.3)',
+                                    backgroundColor: isSelected ? (isDark ? '#fff' : '#000') : 'transparent',
+                                    borderColor: isDark ? '#fff' : '#000',
                                 }
                             ]}
                             onPress={() => onSelectCategory(item)}
@@ -41,10 +38,7 @@ export function CategoryFilter({ selectedCategory, onSelectCategory }: CategoryF
                             <Text style={[
                                 styles.text,
                                 {
-                                    color: '#fff',
-                                    textShadowColor: 'rgba(0,0,0,0.5)',
-                                    textShadowOffset: { width: 0, height: 1 },
-                                    textShadowRadius: 3,
+                                    color: isSelected ? (isDark ? '#000' : '#fff') : (isDark ? '#fff' : '#000'),
                                 }
                             ]}>
                                 {item}
@@ -59,24 +53,26 @@ export function CategoryFilter({ selectedCategory, onSelectCategory }: CategoryF
 
 const styles = StyleSheet.create({
     container: {
-        paddingVertical: 12,
+        paddingVertical: 20,
+        backgroundColor: 'transparent',
     },
     listContainer: {
-        paddingHorizontal: 16,
+        paddingHorizontal: 0,
+        gap: 8,
     },
     button: {
-        paddingHorizontal: 20,
-        paddingVertical: 10,
-        borderRadius: 4, // More squared/tech look
-        borderWidth: 1,
-        marginRight: 10,
+        paddingHorizontal: 24, // Wider hit area
+        paddingVertical: 12,
+        borderRadius: 0, // Sharp corners
+        borderWidth: 1.5,
+        marginRight: -1, // Collapse borders for a grid feel? No, keep separated for buttons.
+        marginLeft: 10,
     },
     text: {
-        // ...Typography.caption, // Cant spread if Typography not imported in this scope, let's imply or import
-        fontFamily: 'SpaceMono',
-        fontWeight: '700',
-        fontSize: 12,
-        letterSpacing: 1,
+        fontFamily: 'SpaceGrotesk',
+        fontWeight: '600',
+        fontSize: 14,
+        letterSpacing: -0.5,
         textTransform: 'uppercase',
     },
 });

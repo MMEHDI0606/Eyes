@@ -51,11 +51,31 @@ export default function TabOneScreen() {
 
       const data = await response.json();
 
-      setPosts(data);
+      // Priority Mapping
+      const priorityWeights: Record<string, number> = {
+        'Breaking': 3,
+        'Must See': 2,
+        'Standard': 1
+      };
+
+      // Sort: High Priority -> Newer Date
+      const sortedData = data.sort((a: any, b: any) => {
+        const priorityA = priorityWeights[a.priority] || 1;
+        const priorityB = priorityWeights[b.priority] || 1;
+
+        if (priorityA !== priorityB) {
+          return priorityB - priorityA; // Descending Priority
+        }
+
+        // If priority match, sort by date desc
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      });
+
+      setPosts(sortedData);
 
       // Determine next cursor (last id)
-      if (data.length > 0) {
-        setNextMaxId(data[data.length - 1].id);
+      if (sortedData.length > 0) {
+        setNextMaxId(sortedData[sortedData.length - 1].id); // Note: Pagination might be tricky with client-side sort
       }
 
     } catch (err: any) {
@@ -104,6 +124,9 @@ export default function TabOneScreen() {
 
   const filteredPosts = useMemo(() => {
     if (selectedCategory === "All") return posts;
+    if (selectedCategory === "Breaking") return posts.filter(post => post.priority === "Breaking");
+    if (selectedCategory === "Must See") return posts.filter(post => post.priority === "Must See");
+
     return posts.filter(post => post.category === selectedCategory);
   }, [posts, selectedCategory]);
 

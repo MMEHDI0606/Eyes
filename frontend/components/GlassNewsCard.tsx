@@ -1,10 +1,10 @@
-import React, { useEffect } from 'react';
-import { View, Text, Image, StyleSheet, useColorScheme, Platform, Dimensions, Pressable } from 'react-native';
-import { BlurView } from 'expo-blur';
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming, withRepeat, withSequence, Easing, interpolateColor } from 'react-native-reanimated';
+import React, { useEffect, useState } from 'react';
+import { View, Text, Image, StyleSheet, useColorScheme, Platform, Dimensions, Pressable, Linking, Modal, ActivityIndicator } from 'react-native';
+import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming, withRepeat, withSequence, Easing } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { Typography, Colors } from '@/constants/theme';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Colors } from '@/constants/theme';
+import { Config } from '@/constants/Config';
+import { BlurView } from 'expo-blur'; // Ensure BlurView is imported for Modal
 
 const { width } = Dimensions.get('window');
 
@@ -18,256 +18,375 @@ interface GlassNewsCardProps {
         created_at: string;
         category: string;
         sentiment?: string; // Optional field
+        priority?: string; // "Breaking", "Must See", "Standard"
         media_attachments: any[];
     };
     index: number;
 }
+
+// Helper to parse links and add space
+const formatContent = (content: string) => {
+    // 1. Add space before http if missing
+    let formatted = content.replace(/([^ ])(http)/g, '$1 $2');
+    // 2. Remove HTML tags
+    formatted = formatted.replace(/<[^>]+>/g, '').trim();
+    return formatted;
+};
+
+// Component helper for clickable links
+const ContentWithLinks = ({ content }: { content: string }) => {
+    const words = formatContent(content).split(' ');
+
+    return (
+        <Text style={styles.content}>
+            {words.map((word, index) => {
+                const isLink = word.startsWith('http') || word.startsWith('www');
+                if (isLink) {
+                    return (
+                        <Text
+                            key={index}
+                            style={{ color: '#0A84FF', textDecorationLine: 'underline' }}
+                            onPress={() => Linking.openURL(word)}
+                        >
+                            {word}{' '}
+                        </Text>
+                    );
+                }
+                return <Text key={index}>{word} </Text>;
+            })}
+        </Text>
+    );
+};
 
 export function GlassNewsCard({ post, index }: GlassNewsCardProps) {
     const colorScheme = useColorScheme();
     const isDark = colorScheme === 'dark';
     const theme = Colors[isDark ? 'dark' : 'light'];
 
-    // Auto-detect if we should use the Neon accent
-    const isTechOrCyber = ['Tech', 'Science', 'Crypto'].includes(post.category);
-    const accentColor = isTechOrCyber ? theme.neonBlue : (theme.tint || '#007AFF');
+    // State for Deep Dive Modal
+    const [modalVisible, setModalVisible] = useState(false);
+    const [verifying, setVerifying] = useState(false);
+    const [verificationResult, setVerificationResult] = useState<{ status: string, history: string } | null>(null);
 
-    const cleanContent = post.content.replace(/<[^>]+>/g, '').trim();
     const hasMedia = post.media_attachments.length > 0;
+    const isBreaking = post.priority === 'Breaking';
+    const isMustSee = post.priority === 'Must See';
 
     // Animation Values
     const scale = useSharedValue(1);
-    const borderOpacity = useSharedValue(0.3);
-    const glowIntensity = useSharedValue(0);
 
-    // Pulse Effect for breaking news or high priority
-    useEffect(() => {
-        if (isTechOrCyber) {
-            glowIntensity.value = withRepeat(
-                withSequence(
-                    withTiming(0.8, { duration: 2000, easing: Easing.inOut(Easing.ease) }),
-                    withTiming(0.2, { duration: 2000, easing: Easing.inOut(Easing.ease) })
-                ),
-                -1,
-                true
-            );
+    // Deep Dive Handler
+    const handleDeepDive = async () => {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setModalVisible(true);
+        setVerifying(true);
+        setVerificationResult(null);
+
+        try {
+            const response = await fetch(`${Config.API_BASE_URL}/api/intelligence/verify`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: post.content })
+            });
+            const data = await response.json();
+            setVerificationResult(data);
+        } catch (e) {
+            setVerificationResult({ status: 'Error', history: 'Could not reach Intelligence Oracle.' });
+        } finally {
+            setVerifying(false);
         }
-    }, [isTechOrCyber]);
-
-    const animatedStyle = useAnimatedStyle(() => ({
-        transform: [{ scale: scale.value }],
-        borderColor: accentColor,
-        borderWidth: 1,
-        // Animating border color opacity is tricky in standard RN style without interpolateColor, 
-        // using straight opacity on the border color string is easiest via style wrapper
-        shadowColor: accentColor,
-        shadowOpacity: glowIntensity.value,
-        shadowRadius: 15,
-    }));
+    };
 
     const onPressIn = () => {
-        scale.value = withSpring(0.98);
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        scale.value = withTiming(0.98, { duration: 100 });
     };
 
     const onPressOut = () => {
-        scale.value = withSpring(1);
+        scale.value = withTiming(1, { duration: 100 });
     };
 
+    const animatedStyle = useAnimatedStyle(() => ({
+        transform: [{ scale: scale.value }],
+    }));
+
     return (
-        <Animated.View
-            entering={FadeInDown.delay(index * 80).springify().damping(14)}
-            style={[styles.cardWrapper, Platform.OS === 'web' && { cursor: 'pointer' }]}
-        >
-            <Pressable
-                onPressIn={onPressIn}
-                onPressOut={onPressOut}
-                onPress={() => Haptics.selectionAsync()}
-                style={{ flex: 1 }}
+        <>
+            <Animated.View
+                entering={FadeInDown.delay(index * 100).springify().damping(12)}
+                style={[styles.cardWrapper, Platform.OS === 'web' && { cursor: 'pointer' }]}
             >
-                <Animated.View style={[styles.innerContainer, animatedStyle, { backgroundColor: isDark ? '#000' : '#fff' }]}>
+                <Pressable
+                    onPressIn={onPressIn}
+                    onPressOut={onPressOut}
+                    onPress={() => Haptics.selectionAsync()}
+                    onLongPress={handleDeepDive} // Trigger Deep Dive
+                    delayLongPress={800} // Slightly faster than default
+                    style={{ flex: 1 }}
+                >
+                    <Animated.View style={[styles.innerContainer, animatedStyle]}>
 
-                    {/* Cinematic Background Image (if available) */}
-                    {hasMedia ? (
-                        <View style={StyleSheet.absoluteFill}>
-                            <Image source={{ uri: post.media_attachments[0].url }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-                            <LinearGradient
-                                colors={['rgba(0,0,0,0.1)', 'rgba(0,0,0,0.95)']}
-                                style={StyleSheet.absoluteFillObject}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 0, y: 1 }}
-                            />
-                        </View>
-                    ) : (
-                        <LinearGradient
-                            colors={isDark ? ['#111', '#050505'] : ['#f5f5f5', '#fff']}
-                            style={StyleSheet.absoluteFillObject}
-                        />
-                    )}
-
-                    <BlurView
-                        intensity={hasMedia ? 40 : 80}
-                        tint={isDark ? 'dark' : 'light'}
-                        style={styles.blurContainer}
-                    >
-                        {/* Header */}
-                        <View style={styles.header}>
-                            <View style={[styles.avatarContainer, { borderColor: accentColor }]}>
-                                <Image source={{ uri: post.avatar_url }} style={styles.avatar} />
+                        {/* Minimal: Image FIRST */}
+                        {hasMedia && (
+                            <View style={styles.mediaContainer}>
+                                <Image source={{ uri: post.media_attachments[0].url }} style={styles.mediaImage} resizeMode="cover" />
                             </View>
-                            <View style={styles.headerText}>
-                                <Text style={[styles.author, { color: hasMedia ? '#fff' : (isDark ? '#fff' : '#000') }]}>
-                                    {post.author_name}
-                                </Text>
-                                <View style={styles.badgeRow}>
-                                    {/* Category Badge */}
-                                    <View style={[styles.badge, { borderColor: accentColor }]}>
-                                        <Text style={[styles.badgeText, { color: accentColor }]}>{post.category.toUpperCase()}</Text>
-                                    </View>
-
-                                    {/* Sentiment Badge (if available) */}
-                                    {post.sentiment && post.sentiment !== 'Neutral' && (
-                                        <View style={[styles.badge, {
-                                            borderColor: post.sentiment === 'Bullish' ? '#00FF9D' : '#FF0055',
-                                            backgroundColor: post.sentiment === 'Bullish' ? 'rgba(0,255,157,0.1)' : 'rgba(255,0,85,0.1)'
-                                        }]}>
-                                            <Text style={[styles.badgeText, {
-                                                color: post.sentiment === 'Bullish' ? '#00FF9D' : '#FF0055'
-                                            }]}>
-                                                {post.sentiment.toUpperCase()}
-                                            </Text>
-                                        </View>
-                                    )}
-
-                                    <Text style={[styles.handle, { color: hasMedia ? '#ccc' : '#888' }]}>{post.author_handle}</Text>
-                                </View>
-                            </View>
-                        </View>
+                        )}
 
                         {/* Content Body */}
-                        <Text style={[
-                            styles.content,
-                            {
-                                color: hasMedia ? '#eee' : (isDark ? '#EEE' : '#111'),
-                                textShadowColor: hasMedia ? 'rgba(0,0,0,0.5)' : 'transparent',
-                                textShadowRadius: 4
-                            }
-                        ]} numberOfLines={6}>
-                            {cleanContent}
-                        </Text>
+                        <View style={styles.blurContainer}>
+                            {/* Header: Priority Badges + Author */}
+                            <View style={styles.header}>
+                                <View style={styles.avatarContainer}>
+                                    <Image source={{ uri: post.avatar_url }} style={styles.avatar} />
+                                </View>
+                                <View style={styles.headerText}>
+                                    <View>
+                                        <Text style={[styles.author, { color: isDark ? '#E5E5EA' : '#333' }]}>
+                                            {post.author_name}
+                                        </Text>
+                                        <Text style={{ fontSize: 10, color: '#888' }}>@{post.author_handle}</Text>
+                                    </View>
 
-                        {/* Footer / Stats */}
-                        <View style={styles.footer}>
-                            <Text style={[styles.time, { color: hasMedia ? '#aaa' : '#888' }]}>
-                                {new Date(post.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </Text>
-                            {/* Decorative Cyber Line */}
-                            <View style={[styles.cyberLine, { backgroundColor: accentColor }]} />
+                                    <View style={styles.badgeRow}>
+                                        {/* Priority Badge */}
+                                        {(isBreaking || isMustSee) && (
+                                            <View style={[styles.badge, {
+                                                backgroundColor: isBreaking ? '#FF3B30' : '#FFD60A',
+                                                borderWidth: 0
+                                            }]}>
+                                                <Text style={[styles.badgeText, {
+                                                    color: isBreaking ? '#FFF' : '#000',
+                                                    fontWeight: '800' // Extra bold for priority
+                                                }]}>
+                                                    {isBreaking ? 'BREAKING' : 'MUST SEE'}
+                                                </Text>
+                                            </View>
+                                        )}
+
+                                        {/* Category Badge */}
+                                        <View style={[styles.badge, { borderColor: isDark ? '#fff' : '#000' }]}>
+                                            <Text style={[styles.badgeText, { color: isDark ? '#A1A1A6' : '#555' }]}>{post.category}</Text>
+                                        </View>
+                                    </View>
+                                </View>
+                            </View>
+
+                            {/* Content: Link-Enabled Typography */}
+                            <ContentWithLinks content={post.content} />
+
+                            {/* Footer */}
+                            <View style={styles.footer}>
+                                {post.sentiment && post.sentiment !== 'Neutral' && (
+                                    <Text style={[styles.badgeText, {
+                                        color: post.sentiment === 'Bullish' ? (isDark ? '#30D158' : '#009944') : '#FF453A'
+                                    }]}>
+                                        {post.sentiment} &rarr;
+                                    </Text>
+                                )}
+                                <Text style={styles.time}>
+                                    {new Date(post.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </Text>
+                            </View>
                         </View>
+                    </Animated.View>
+                </Pressable>
+            </Animated.View>
 
-                    </BlurView>
-                </Animated.View>
-            </Pressable>
-        </Animated.View>
+            {/* Deep Dive Modal */}
+            <Modal
+                animationType="slide"
+                transparent={true}
+                visible={modalVisible}
+                onRequestClose={() => setModalVisible(false)}
+            >
+                <BlurView intensity={90} tint="dark" style={styles.centeredView}>
+                    <View style={styles.modalView}>
+                        <Text style={styles.modalTitle}>Intelligence Deep Dive</Text>
+
+                        {verifying ? (
+                            <ActivityIndicator size="large" color="#fff" style={{ marginVertical: 20 }} />
+                        ) : (
+                            verificationResult && (
+                                <View>
+                                    <Text style={[styles.modalStatus, {
+                                        color: verificationResult.status === 'Verified' ? '#30D158' :
+                                            verificationResult.status === 'Debunked' ? '#FF453A' : '#FFD60A'
+                                    }]}>
+                                        {verificationResult.status.toUpperCase()}
+                                    </Text>
+                                    <Text style={styles.modalText}>{verificationResult.history}</Text>
+                                </View>
+                            )
+                        )}
+
+                        <Pressable
+                            style={[styles.button, styles.buttonClose]}
+                            onPress={() => setModalVisible(false)}
+                        >
+                            <Text style={styles.textStyle}>Close Intelligence</Text>
+                        </Pressable>
+                    </View>
+                </BlurView>
+            </Modal>
+        </>
     );
 }
 
 const styles = StyleSheet.create({
     cardWrapper: {
-        marginBottom: 24, // More spacing
-        marginHorizontal: 12,
-        borderRadius: 24,
+        marginBottom: 12, // Reduced from 20
+        marginHorizontal: 12, // Reduced from 16
+        backgroundColor: '#1C1C1E',
+        borderRadius: 12, // Reduced from 16
         shadowColor: "#000",
-        shadowOffset: { width: 0, height: 12 }, // Deep shadow
-        shadowOpacity: 0.5,
-        shadowRadius: 16,
-        elevation: 10,
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+        elevation: 3,
     },
     innerContainer: {
-        borderRadius: 24,
+        borderRadius: 12,
         overflow: 'hidden',
-        flex: 1,
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)'
+        backgroundColor: 'transparent',
+    },
+    mediaContainer: {
+        height: 120, // Reduced from 220 (~Halved)
+        width: '100%',
+        backgroundColor: '#2C2C2E',
+    },
+    mediaImage: {
+        width: '100%',
+        height: '100%',
     },
     blurContainer: {
-        padding: 24,
-        flex: 1,
-        justifyContent: 'flex-end', // Push text to bottom if media exists
-        minHeight: 200, // Ensure visual weight
+        padding: 12, // Reduced from 20
     },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 16,
+        marginBottom: 8, // Reduced from 16
     },
     avatarContainer: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        borderWidth: 0, // Clean look
-        marginRight: 12,
-        padding: 2,
-        overflow: 'hidden',
-        backgroundColor: 'rgba(0,0,0,0.3)'
+        width: 24, // Reduced from 36
+        height: 24,
+        borderRadius: 12,
+        marginRight: 8,
+        backgroundColor: '#3A3A3C',
     },
     avatar: {
         width: '100%',
         height: '100%',
-        borderRadius: 20,
+        borderRadius: 12,
     },
     headerText: {
         flex: 1,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
     },
     author: {
         fontFamily: 'SpaceGrotesk',
-        fontSize: 18,
-        fontWeight: '700',
-        marginBottom: 4,
-        letterSpacing: -0.5,
+        fontSize: 12, // Reduced from 14
+        fontWeight: '600',
+        color: '#E5E5EA',
     },
     badgeRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
+        flexDirection: 'column',
+        alignItems: 'flex-end',
+        gap: 2,
     },
     badge: {
-        paddingHorizontal: 8,
-        paddingVertical: 2,
+        paddingHorizontal: 6, // Reduced form 10
+        paddingVertical: 2, // Reduced from 4
         borderRadius: 4,
         borderWidth: 1,
-        backgroundColor: 'rgba(0,0,0,0.2)',
+        borderColor: '#3A3A3C',
     },
     badgeText: {
         fontFamily: 'SpaceMono',
-        fontSize: 9,
-        fontWeight: '700',
-        letterSpacing: 1,
-    },
-    handle: {
-        fontFamily: 'SpaceMono',
-        fontSize: 11,
+        fontSize: 8, // Reduced from 10
+        fontWeight: '600',
+        color: '#A1A1A6',
+        textTransform: 'uppercase',
     },
     content: {
-        fontFamily: 'SpaceMono',
-        fontSize: 15,
-        lineHeight: 24,
-        marginBottom: 20,
+        fontFamily: 'SpaceGrotesk',
+        fontSize: 14, // Reduced from 18
+        lineHeight: 20, // Reduced from 26
+        fontWeight: '500',
+        color: '#FFFFFF',
+        marginBottom: 10, // Reduced from 16
     },
     footer: {
         flexDirection: 'row',
-        alignItems: 'center',
         justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 4,
+        borderTopWidth: 1,
+        borderTopColor: '#3A3A3C',
+        paddingTop: 8,
     },
     time: {
         fontFamily: 'SpaceMono',
         fontSize: 10,
-        textTransform: 'uppercase',
-        letterSpacing: 1,
+        color: '#8E8E93',
     },
-    cyberLine: {
-        height: 2,
-        width: 40,
-        borderRadius: 1,
-    }
+    // ... Modal styles remain similar or can be compacted if needed, but card is priority
+    centeredView: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    modalView: {
+        margin: 20,
+        backgroundColor: '#000',
+        borderRadius: 20,
+        padding: 35,
+        alignItems: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 4,
+        elevation: 5,
+        borderWidth: 1,
+        borderColor: '#333',
+        width: '90%'
+    },
+    modalTitle: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        color: '#fff',
+        marginBottom: 15,
+        fontFamily: 'SpaceGrotesk'
+    },
+    modalStatus: {
+        fontSize: 18,
+        fontWeight: '800',
+        marginBottom: 10,
+        textAlign: 'center',
+        fontFamily: 'SpaceMono'
+    },
+    modalText: {
+        marginBottom: 20,
+        textAlign: 'center',
+        color: '#ccc',
+        fontSize: 14,
+        lineHeight: 20
+    },
+    button: {
+        borderRadius: 20,
+        padding: 10,
+        elevation: 2,
+        marginTop: 10,
+        width: 160
+    },
+    buttonClose: {
+        backgroundColor: '#333',
+    },
+    textStyle: {
+        color: 'white',
+        fontWeight: 'bold',
+        textAlign: 'center',
+        fontSize: 12
+    },
 });
