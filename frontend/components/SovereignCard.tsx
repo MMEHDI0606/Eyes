@@ -231,6 +231,16 @@ export function SovereignCard({ post, index, onLongPress }: SovereignCardProps) 
                             </Pressable>
                         )}
                     </View>
+
+                    {/* Provenance */}
+                    {post.provenance && (
+                        <View style={styles.provenance}>
+                            <Ionicons name="time-outline" size={8} color={SovereignColors.text.tertiary} />
+                            <Text style={styles.provenanceText}>
+                                {post.provenance.source_instance} • {post.provenance.silence_duration}
+                            </Text>
+                        </View>
+                    )}
                 </Animated.View>
             </Pressable>
         </Animated.View>
@@ -354,5 +364,19 @@ const styles = StyleSheet.create({
         borderRadius: SovereignLayout.radius.sm,
         borderWidth: 0.5,
         borderColor: SovereignColors.glassBorderThin,
+    },
+    provenance: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        marginTop: SovereignLayout.spacing.xs,
+        paddingTop: SovereignLayout.spacing.xs,
+        borderTopWidth: 0.5,
+        borderTopColor: SovereignColors.glassBorderThin,
+    },
+    provenanceText: {
+        ...SovereignTypography.metadata,
+        color: SovereignColors.text.tertiary,
+        fontSize: 8,
     },
 });

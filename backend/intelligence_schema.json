@@ -1,0 +1,190 @@
+{
+    "schema_version": "1.0",
+    "purpose": "Global subdued, censored, or underreported topics for signal discovery and suppression analysis",
+    "last_updated": "2026-02-09",
+    "domains": {
+        "armed_conflict_humanitarian": {
+            "description": "Conflicts with high civilian impact and low sustained media coverage",
+            "entities": [
+                "Sudan",
+                "Khartoum",
+                "RSF",
+                "SAF",
+                "Darfur",
+                "El Geneina",
+                "Congo",
+                "DRC",
+                "North Kivu",
+                "South Kivu",
+                "Goma",
+                "M23",
+                "Mai-Mai",
+                "MONUSCO",
+                "Tigray",
+                "Amhara",
+                "Yemen",
+                "Houthis",
+                "Gaza",
+                "Rafah",
+                "West Bank",
+                "Artsakh",
+                "Nagorno-Karabakh",
+                "Myanmar",
+                "Rohingya",
+                "Xinjiang",
+                "Uighur",
+                "Haiti",
+                "Port-au-Prince"
+            ]
+        },
+        "elite_power_scandals": {
+            "description": "High-profile individuals, networks, and scandals with asymmetric coverage",
+            "entities": [
+                "Epstein",
+                "Maxwell",
+                "Client list",
+                "Sealed documents",
+                "Blackmail ring",
+                "Kompromat",
+                "Trump",
+                "Biden",
+                "Clinton",
+                "Obama",
+                "Putin",
+                "Kremlin",
+                "Oligarchs",
+                "Zelensky",
+                "Azov",
+                "Saudi royals",
+                "MbS",
+                "Netanyahu",
+                "Likud"
+            ]
+        },
+        "intelligence_leaks_classified": {
+            "description": "State intelligence, leaks, and classified disclosures",
+            "entities": [
+                "Classified",
+                "Leaked documents",
+                "Whistleblower",
+                "NSA",
+                "CIA",
+                "MI6",
+                "FSB",
+                "Snowden",
+                "Assange",
+                "WikiLeaks",
+                "SIGINT",
+                "HUMINT",
+                "Backchannel talks",
+                "Redacted files",
+                "FOIA denied"
+            ]
+        },
+        "financial_economic_coercion": {
+            "description": "Hidden financial leverage and economic control mechanisms",
+            "entities": [
+                "IMF pressure",
+                "World Bank conditionalities",
+                "Debt trap",
+                "Sanctions evasion",
+                "SWIFT ban",
+                "Offshore accounts",
+                "Panama Papers",
+                "Pandora Papers",
+                "BlackRock",
+                "Vanguard",
+                "State Street",
+                "Military-industrial complex"
+            ]
+        },
+        "information_control_censorship": {
+            "description": "Mechanisms of narrative control and content suppression",
+            "entities": [
+                "Media blackout",
+                "Shadowban",
+                "Algorithmic suppression",
+                "Content removed",
+                "Fact-check disputed",
+                "Platform moderation",
+                "No evidence",
+                "Unverified claims",
+                "Context missing"
+            ]
+        },
+        "security_surveillance_civil_control": {
+            "description": "Domestic control, surveillance, and protest suppression",
+            "entities": [
+                "Mass surveillance",
+                "Facial recognition",
+                "Predictive policing",
+                "Internet shutdown",
+                "Emergency powers",
+                "Martial law",
+                "Protest crackdown",
+                "Riot police",
+                "Curfew imposed"
+            ]
+        },
+        "health_bio_pharma_power": {
+            "description": "Health-related power structures and suppressed research",
+            "entities": [
+                "Gain of function",
+                "Lab leak",
+                "Emergency authorization",
+                "Suppressed study",
+                "Adverse events",
+                "Regulatory capture",
+                "FDA revolving door",
+                "WHO pressure"
+            ]
+        },
+        "energy_resources_geopolitics": {
+            "description": "Resource control and strategic choke points",
+            "entities": [
+                "Rare earth minerals",
+                "Cobalt mines",
+                "Lithium triangle",
+                "Oil pipeline sabotage",
+                "LNG corridor",
+                "Strait of Hormuz",
+                "Red Sea shipping",
+                "Suez disruption"
+            ]
+        },
+        "digital_ai_tech_control": {
+            "description": "Digital governance, AI control, and platform compliance",
+            "entities": [
+                "AI censorship",
+                "Model alignment",
+                "Training data removal",
+                "Platform compliance",
+                "Government takedown request",
+                "Digital ID",
+                "CBDC",
+                "Social credit system"
+            ]
+        }
+    },
+    "meta_triggers": {
+        "description": "Phrases indicating perceived suppression or imminent removal",
+        "phrases": [
+            "Why isn't this on the news",
+            "Trending but not reported",
+            "Silenced journalists",
+            "Accounts suspended",
+            "This will be deleted",
+            "Screenshot before it's gone"
+        ]
+    },
+    "suppression_indicators": {
+        "velocity_anomaly": "Social engagement velocity exceeds baseline by >3σ",
+        "institutional_silence": "Zero mentions in GDELT and Google News RSS within 60 minutes",
+        "language_patterns": [
+            "Removed for policy",
+            "Violates community guidelines",
+            "Limited distribution",
+            "Reduced visibility"
+        ]
+    }
+}

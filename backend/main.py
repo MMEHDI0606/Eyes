@@ -24,6 +24,10 @@ from censorship_detector import censorship_detector
 from intelligence_queue import IntelligenceQueue
 from deep_context import get_deep_context
 
+# Import Schema-Grounded Detection
+from schema_detector import schema_detector
+from epistemic_enrichment import epistemic_analysis
+
 # ... (omitted)
 
 # Initialize Translator (Disabled)
@@ -1151,19 +1155,19 @@ import threading
 import time
 
 def stream_worker():
-    """Detailed stream worker that survives crashes."""
-    while True:
-        try:
-            print("Starting Mastodon Local Stream (Worker Thread)...")
-            # Switch to Local Stream. Public (Federated) was causing restarts.
-            # Local on mastodon.social is high volume enough but more stable/moderated.
-            mastodon.stream_local(AsyncBridgeListener())
-        except Exception as e:
-            # Suppress specific malformed event error logging to avoid spam
-            if "Missing field" not in str(e):
-                 print(f"Stream Worker Crashed: {e}")
-            print("Restarting stream in 2 seconds...")
-            time.sleep(2)
+    """Stream worker - only restarts on critical errors"""
+    try:
+        print("[🌊 STREAM] Starting Mastodon Local Stream...")
+        # Local stream is more stable than federated
+        mastodon.stream_local(AsyncBridgeListener())
+    except KeyboardInterrupt:
+        print("[🛑 STREAM] Stopped by user")
+    except Exception as e:
+        # Only log real errors, not malformed events
+        if "Missing field" not in str(e):
+            print(f"[❌ STREAM ERROR] {e}")
+        # Do NOT auto-restart - let the stream die gracefully
+        print("[🛑 STREAM] Stream ended")
 
 @app.on_event("startup")
 async def startup_event():
