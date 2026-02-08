@@ -8,6 +8,7 @@ import { VerticalTicker } from '@/components/VerticalTicker';
 import { KineticBackground } from '@/components/KineticBackground';
 import { SovereignCard } from '@/components/SovereignCard';
 import { BreakingTicker } from '@/components/BreakingTicker';
+import { IntelligenceOverlay } from '@/components/IntelligenceOverlay';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { NexusLoader } from '@/components/NexusLoader';
 
@@ -25,6 +26,7 @@ export default function SovereignTerminal() {
         shadowSignals: 0,
     });
     const [error, setError] = useState<string | null>(null);
+    const [overlayPost, setOverlayPost] = useState<{ id: string; content: string } | null>(null);
 
     // Ticker items
     const tickerItems = [
@@ -125,6 +127,14 @@ export default function SovereignTerminal() {
         fetchUnfilteredFeed();
     };
 
+    const handleLongPress = (postId: string, content: string) => {
+        setOverlayPost({ id: postId, content });
+    };
+
+    const handleCloseOverlay = () => {
+        setOverlayPost(null);
+    };
+
     if (loading && !refreshing) {
         return (
             <SafeAreaView style={styles.container} edges={['top']}>
@@ -202,7 +212,12 @@ export default function SovereignTerminal() {
                         </View>
                     ) : (
                         feed.map((post, index) => (
-                            <SovereignCard key={post.id} post={post} index={index} />
+                            <SovereignCard
+                                key={post.id}
+                                post={post}
+                                index={index}
+                                onLongPress={handleLongPress}
+                            />
                         ))
                     )}
                 </View>
@@ -210,6 +225,15 @@ export default function SovereignTerminal() {
                 {/* Footer Spacer */}
                 <View style={{ height: 120 }} />
             </ScrollView>
+
+            {/* Intelligence Overlay */}
+            {overlayPost && (
+                <IntelligenceOverlay
+                    postId={overlayPost.id}
+                    postContent={overlayPost.content}
+                    onClose={handleCloseOverlay}
+                />
+            )}
         </SafeAreaView>
     );
 }

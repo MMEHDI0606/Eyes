@@ -20,6 +20,10 @@ from deep_translator import GoogleTranslator
 # Import Censorship Detection Engine
 from censorship_detector import censorship_detector
 
+# Import Intelligence Queue & Deep Context
+from intelligence_queue import IntelligenceQueue
+from deep_context import get_deep_context
+
 # ... (omitted)
 
 # Initialize Translator (Disabled)
@@ -886,6 +890,53 @@ async def get_unfiltered_feed(limit: int = 20):
         
     except Exception as e:
         print(f"Error generating unfiltered feed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+# --- DEEP CONTEXT ENDPOINT (Long-Press Intelligence Overlay) ---
+
+@app.get("/api/context/{post_id}")
+async def get_post_context(post_id: str):
+    """
+    🧠 DEEP CONTEXT - OSINT Historian
+    
+    Triggered by long-press on a post in the Intelligence Terminal.
+    Provides:
+    - Historical background (2 sentences)
+    - Power dynamics (who is suppressing and why)
+    - Mainstream narrative vs raw signal
+    - Independent sources
+    """
+    try:
+        # Fetch the post from Mastodon
+        if not mastodon:
+            raise HTTPException(status_code=500, detail="Mastodon client not initialized")
+        
+        try:
+            status = mastodon.status(post_id)
+        except Exception as e:
+            raise HTTPException(status_code=404, detail=f"Post not found: {str(e)}")
+        
+        # Extract content
+        clean_content = re.sub(r'<[^>]+>', '', status.get('content', ''))
+        
+        # Extract entities for context
+        entities = censorship_detector.process_post(clean_content)
+        
+        # Get deep OSINT context
+        context = get_deep_context(clean_content, entities)
+        
+        return {
+            'post_id': post_id,
+            'content': clean_content,
+            'entities': entities,
+            'deep_context': context,
+            'generated_at': datetime.now().isoformat()
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error generating deep context: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 # --- WEBSOCKET STREAMING ENGINE ---

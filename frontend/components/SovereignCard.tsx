@@ -16,16 +16,19 @@ import { Ionicons } from '@expo/vector-icons';
 interface SovereignCardProps {
     post: any;
     index: number;
+    onLongPress?: (postId: string, content: string) => void;
 }
 
-export function SovereignCard({ post, index }: SovereignCardProps) {
+export function SovereignCard({ post, index, onLongPress }: SovereignCardProps) {
     const [showTranslation, setShowTranslation] = useState(false);
     const [isHovered, setIsHovered] = useState(false);
+    const [suppressionConfirmed, setSuppressionConfirmed] = useState(false);
 
     const scale = useSharedValue(1);
     const rotateX = useSharedValue(0);
     const rotateY = useSharedValue(0);
     const glitchOffset = useSharedValue(0);
+    const laserGlow = useSharedValue(0);  // Huly Laser animation
 
     const getSuppressionColor = (metric: number) => {
         if (metric >= 9) return SovereignColors.orb.critical;
@@ -65,6 +68,33 @@ export function SovereignCard({ post, index }: SovereignCardProps) {
         setIsHovered(false);
     };
 
+    const handleLongPress = () => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+        if (onLongPress) {
+            onLongPress(post.id, post.content);
+        }
+    };
+
+    // Huly Laser Suppression Alert
+    const triggerSuppressionAlert = () => {
+        setSuppressionConfirmed(true);
+        laserGlow.value = withSequence(
+            withTiming(1, { duration: 200 }),
+            withTiming(0.6, { duration: 400 }),
+            withTiming(1, { duration: 200 }),
+            withTiming(0, { duration: 400 })
+        );
+    };
+
+    // Listen for suppression confirmation (simulated for now)
+    React.useEffect(() => {
+        if (post.suppression_metric >= 7 && !suppressionConfirmed) {
+            // Delay to simulate post-enrichment confirmation
+            const timer = setTimeout(triggerSuppressionAlert, 2000);
+            return () => clearTimeout(timer);
+        }
+    }, [post.suppression_metric]);
+
     // 3D Tilt Animation
     const animatedCardStyle = useAnimatedStyle(() => ({
         transform: [
@@ -82,6 +112,27 @@ export function SovereignCard({ post, index }: SovereignCardProps) {
         ],
     }));
 
+    // Huly Laser Border Animation
+    const animatedLaserStyle = useAnimatedStyle(() => ({
+        borderColor: interpolate(
+            laserGlow.value,
+            [0, 1],
+            [0, 1]
+        ) > 0.5 ? SovereignColors.orb.critical : SovereignColors.glassBorderThin,
+        borderWidth: interpolate(
+            laserGlow.value,
+            [0, 1],
+            [0.5, 2]
+        ),
+        shadowOpacity: laserGlow.value,
+        shadowRadius: interpolate(
+            laserGlow.value,
+            [0, 1],
+            [0, 20]
+        ),
+        shadowColor: SovereignColors.orb.critical,
+    }));
+
     const hasTranslation = post.original_language && post.original_language !== 'english';
 
     return (
@@ -93,11 +144,14 @@ export function SovereignCard({ post, index }: SovereignCardProps) {
                 onPress={handlePress}
                 onPressIn={handlePressIn}
                 onPressOut={handlePressOut}
+                onLongPress={handleLongPress}
+                delayLongPress={500}
             >
-                <View style={[
+                <Animated.View style={[
                     styles.card,
                     isVital && styles.vitalCard,
                     isHovered && styles.cardHovered,
+                    animatedLaserStyle,
                 ]}>
                     {/* Holographic Glow Overlay (Vital Signals) */}
                     {isVital && isHovered && (
@@ -177,7 +231,7 @@ export function SovereignCard({ post, index }: SovereignCardProps) {
                             </Pressable>
                         )}
                     </View>
-                </View>
+                </Animated.View>
             </Pressable>
         </Animated.View>
     );
