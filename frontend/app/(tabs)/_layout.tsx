@@ -50,6 +50,14 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
       }}>
+      {/* Intelligence (Unfiltered) - First Position */}
+      <Tabs.Screen
+        name="intelligence"
+        options={{
+          title: 'Unfiltered',
+          tabBarIcon: ({ color }) => <IconSymbol size={24} name="bolt.fill" color={color} />,
+        }}
+      />
       <Tabs.Screen
         name="index"
         options={{
@@ -62,13 +70,6 @@ export default function TabLayout() {
         options={{
           title: 'Explore',
           tabBarIcon: ({ color }) => <IconSymbol size={24} name="magnifyingglass" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="intelligence"
-        options={{
-          title: 'Intelligence',
-          tabBarIcon: ({ color }) => <IconSymbol size={24} name="bolt.fill" color={color} />,
         }}
       />
       <Tabs.Screen
