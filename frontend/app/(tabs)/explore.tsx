@@ -24,13 +24,15 @@ export default function TabTwoScreen() {
   const [showPicker, setShowPicker] = useState(false);
   const [filterDate, setFilterDate] = useState<Date | null>(null);
 
-  const searchPosts = async () => {
-    if (!query.trim()) return;
+  const searchPosts = async (searchQuery?: string) => {
+    const q = searchQuery || query;
+    if (!q.trim()) return;
 
     setLoading(true);
     setError(null);
+    setPosts([]); // Clear previous
     try {
-      const response = await fetch(`${Config.API_BASE_URL}/api/search?q=${encodeURIComponent(query)}`);
+      const response = await fetch(`${Config.API_BASE_URL}/api/search?q=${encodeURIComponent(q)}`);
       if (!response.ok) {
         throw new Error('Search failed');
       }
@@ -57,6 +59,22 @@ export default function TabTwoScreen() {
     setFilterDate(currentDate);
   };
 
+  /* Quick Select Flags */
+  const QUICK_FLAGS = [
+    { code: 'US', flag: '🇺🇸', name: 'USA' },
+    { code: 'CA', flag: '🇨🇦', name: 'Canada' },
+    { code: 'GB', flag: '🇬🇧', name: 'UK' },
+    { code: 'PK', flag: '🇵🇰', name: 'Pakistan' },
+    { code: 'IN', flag: '🇮🇳', name: 'India' },
+    { code: 'SA', flag: '🇸🇦', name: 'KSA' },
+    { code: 'JP', flag: '🇯🇵', name: 'Japan' },
+  ];
+
+  const handleFlagPress = (countryName: string) => {
+    setQuery(countryName);
+    searchPosts(countryName); // Pass query directly
+  };
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
       <View style={styles.header}>
@@ -67,16 +85,35 @@ export default function TabTwoScreen() {
       <View style={styles.searchContainer}>
         <TextInput
           style={[styles.input, { backgroundColor: theme.text + '10', color: theme.text }]}
-          placeholder="Search global feed..."
+          placeholder="Search country, topic, or #hashtag..."
           placeholderTextColor={theme.icon}
           value={query}
           onChangeText={setQuery}
-          onSubmitEditing={searchPosts}
+          onSubmitEditing={() => searchPosts(query)}
           returnKeyType="search"
         />
-        <TouchableOpacity onPress={searchPosts} style={[styles.searchButton, { backgroundColor: theme.tint }]}>
+        <TouchableOpacity onPress={() => searchPosts(query)} style={[styles.searchButton, { backgroundColor: theme.tint }]}>
           <IconSymbol name="magnifyingglass" size={24} color="white" />
         </TouchableOpacity>
+      </View>
+
+      {/* Quick Select Row */}
+      <View style={styles.flagContainer}>
+        <FlatList
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          data={QUICK_FLAGS}
+          keyExtractor={item => item.code}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={[styles.flagButton, { backgroundColor: theme.text + '05', borderColor: theme.border }]}
+              onPress={() => handleFlagPress(item.name)}
+            >
+              <Text style={{ fontSize: 20 }}>{item.flag}</Text>
+            </TouchableOpacity>
+          )}
+          contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
+        />
       </View>
 
       <View style={styles.filterContainer}>
@@ -202,5 +239,17 @@ const styles = StyleSheet.create({
   emptyText: {
     fontFamily: 'SpaceMono',
     opacity: 0.5,
+  },
+  flagContainer: {
+    height: 50,
+    marginBottom: 10
+  },
+  flagButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
   }
 });

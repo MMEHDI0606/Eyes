@@ -15,6 +15,54 @@ export default function TabOneScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [isLive, setIsLive] = useState(false);
+
+  // WebSocket Logic
+  useEffect(() => {
+    let ws: WebSocket;
+    let reconnectTimeout: ReturnType<typeof setTimeout>;
+
+    const connect = () => {
+      const wsUrl = Config.API_BASE_URL.replace('http', 'ws') + '/ws/live-news';
+      console.log(`Connecting to WS: ${wsUrl}`);
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        setIsLive(true);
+        console.log('WS Connected');
+      };
+
+      ws.onmessage = (e) => {
+        try {
+          const message = JSON.parse(e.data);
+          if (message.type === 'new_post') {
+            // LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); // Requires import and setup on Android
+            // For now, let's just prepend. Reanimated enters automatically if configured.
+            setPosts(prev => [message.data, ...prev]);
+          }
+        } catch (err) {
+          console.error('WS Parse Error', err);
+        }
+      };
+
+      ws.onclose = () => {
+        setIsLive(false);
+        console.log('WS Disconnected, reconnecting in 5s...');
+        reconnectTimeout = setTimeout(connect, 5000);
+      };
+
+      ws.onerror = (e) => {
+        console.warn('WS Error', e);
+      };
+    };
+
+    connect();
+
+    return () => {
+      if (ws) ws.close();
+      clearTimeout(reconnectTimeout);
+    };
+  }, []);
 
   const colorScheme = useColorScheme();
   const theme = Colors[colorScheme ?? 'light'];
@@ -145,7 +193,7 @@ export default function TabOneScreen() {
     return (
       <View style={[styles.center, { backgroundColor: theme.background, padding: 20 }]}>
         <Text style={[styles.errorText, { color: 'red', textAlign: 'center', marginBottom: 10 }]}>Error: {error}</Text>
-        <Text style={[styles.retryText, { color: theme.tint, fontSize: 18 }]} onPress={fetchPosts}>Tap to retry</Text>
+        <Text style={[styles.retryText, { color: theme.tint, fontSize: 18 }]} onPress={() => fetchPosts(true)}>Tap to retry</Text>
       </View>
     );
   }
@@ -156,7 +204,24 @@ export default function TabOneScreen() {
           On Desktop, scrolling usually doesn't collapse headers the same way.
           Let's keep it but maybe it won't be as prominent if width is wide.
       */}
-      <KineticHeader scrollY={scrollY} />
+      <KineticHeader scrollY={scrollY}>
+        {isLive && (
+          <View style={{
+            position: 'absolute',
+            right: 20,
+            top: 20,
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: 'rgba(0,0,0,0.6)',
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+            borderRadius: 12
+          }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#30D158', marginRight: 6 }} />
+            <Text style={{ color: '#fff', fontSize: 10, fontWeight: '700' }}>LIVE</Text>
+          </View>
+        )}
+      </KineticHeader>
 
       <Animated.FlatList
         key={numColumns} // Force re-render when columns change

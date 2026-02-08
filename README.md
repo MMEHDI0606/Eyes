@@ -72,7 +72,7 @@ npx expo start
 ```
 /
 ├── backend/            # FastAPI Server
-│   ├── main.py         # API Endpoints & Classification Logic
+│   ├── main.py         # API Endpoints & Classification Logicok 
 │   └── requirements.txt
 ├── frontend/           # Expo React Native App
 │   ├── app/            # Screens (File-based routing)

@@ -11,9 +11,10 @@ const COLLAPSED_HEIGHT = 60;
 
 interface KineticHeaderProps {
     scrollY: SharedValue<number>;
+    children?: React.ReactNode;
 }
 
-export const KineticHeader: React.FC<KineticHeaderProps> = ({ scrollY }) => {
+export const KineticHeader: React.FC<KineticHeaderProps> = ({ scrollY, children }) => {
     const colorScheme = useColorScheme();
     const theme = Colors[colorScheme ?? 'light'];
     const isDark = colorScheme === 'dark';
@@ -47,6 +48,7 @@ export const KineticHeader: React.FC<KineticHeaderProps> = ({ scrollY }) => {
 
     return (
         <Animated.View style={[styles.container, containerStyle, { backgroundColor: theme.background, borderBottomColor: isDark ? '#333' : '#eee' }]}>
+            {children}
 
             {/* Big "Editorial" Title */}
             <Animated.View style={[styles.titleContainer, titleStyle]}>

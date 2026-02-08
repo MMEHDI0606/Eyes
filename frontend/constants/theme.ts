@@ -20,6 +20,7 @@ export const Colors = {
     neonBlue: '#000000', // Replaced with Black
     neonPink: '#FF3B30', // International Orange (Warning)
     glassBorder: 'rgba(0,0,0,0.05)',
+    border: '#E5E5EA', // Standard Light Border
   },
   dark: {
     text: '#FFFFFF',
@@ -32,6 +33,7 @@ export const Colors = {
     neonBlue: '#FFFFFF',
     neonPink: '#FF453A', // Accessible Orange
     glassBorder: 'rgba(255,255,255,0.1)',
+    border: '#38383A', // Standard Dark Border
   },
 };
 

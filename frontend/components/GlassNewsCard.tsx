@@ -19,6 +19,7 @@ interface GlassNewsCardProps {
         category: string;
         sentiment?: string; // Optional field
         priority?: string; // "Breaking", "Must See", "Standard"
+        impact_score?: number;
         media_attachments: any[];
     };
     index: number;
@@ -72,6 +73,11 @@ export function GlassNewsCard({ post, index }: GlassNewsCardProps) {
     const isBreaking = post.priority === 'Breaking';
     const isMustSee = post.priority === 'Must See';
 
+    // Impact Glow Calculation
+    const impact = post.impact_score || 1;
+    const glowIntensity = impact / 10;
+    const glowColor = isBreaking ? '#FF3B30' : (impact >= 7 ? '#FFD60A' : theme.tint);
+
     // Animation Values
     const scale = useSharedValue(1);
 
@@ -113,7 +119,17 @@ export function GlassNewsCard({ post, index }: GlassNewsCardProps) {
         <>
             <Animated.View
                 entering={FadeInDown.delay(index * 100).springify().damping(12)}
-                style={[styles.cardWrapper, Platform.OS === 'web' && { cursor: 'pointer' }]}
+                style={[
+                    styles.cardWrapper,
+                    Platform.OS === 'web' && { cursor: 'pointer' },
+                    {
+                        shadowColor: glowColor,
+                        shadowOpacity: 0.1 + (glowIntensity * 0.4), // Dynamic Shadow
+                        shadowRadius: 4 + (glowIntensity * 10),
+                        borderColor: glowColor,
+                        borderWidth: impact >= 8 ? 1 : 0 // Subtle border for high impact
+                    }
+                ]}
             >
                 <Pressable
                     onPressIn={onPressIn}
@@ -159,6 +175,14 @@ export function GlassNewsCard({ post, index }: GlassNewsCardProps) {
                                                     fontWeight: '800' // Extra bold for priority
                                                 }]}>
                                                     {isBreaking ? 'BREAKING' : 'MUST SEE'}
+                                                </Text>
+                                            </View>
+                                        )}
+                                        {/* Impact Badge */}
+                                        {impact >= 5 && (
+                                            <View style={[styles.badge, { borderColor: glowColor }]}>
+                                                <Text style={[styles.badgeText, { color: glowColor }]}>
+                                                    IMPACT {impact}/10
                                                 </Text>
                                             </View>
                                         )}

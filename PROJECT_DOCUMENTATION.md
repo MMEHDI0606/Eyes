@@ -34,7 +34,41 @@
 ### **A. Cinematic Feed (The Loop)**
 The main feed is not just a list; it is a visual experience.
 - **Glass Cards**: Posts are presented in frosted glass containers with full-bleed background images if media is attached.
-- **AI Categorization**: Every post is analyzed by Gemini to determine if it is *Tech, Politics, Sports, Science,* or *Business*. No more keyword regex.
+- **AI Categorization**: Every post is analyzed by Gemini to determine if it is *Tech, Politics, Sports, Science,* or *Business*.
+- **Sentiment Engine**: A dedicated AI agent labels each story as **"BULLISH"** (Green), **"BEARISH"** (Red), or "Neutral".
+- **Dynamic Glow**: Cards "breathe" with a neon glow if they are categorized as high-impact Tech/Cyber news.
+
+## Ingestion & Categorization Logic (The Scientific Engine)
+
+### 1. Hybrid Data Stream
+We combine **Home Timeline** + **Global Trends**, discarding anything older than 24 hours.
+
+### 2. The Heuristic Priority Engine (Dead-Letter Safe)
+Instead of static thresholds (which fail on small instances), we use a statistical anomaly detection system that works independently of AI status.
+
+**A. Temporal Decay (The Gravity Model)**
+Every post is assigned a raw score based on interactions and freshness.
+$$ Score = \frac{Interactions}{(Age_{Hours} + 1.5)^{1.8}} $$
+*This ensures a 1-hour-old post with 500 interactions beats a 20-hour-old post with 2,000 interactions.*
+
+**B. Z-Score Anomaly Detection**
+We calculate the Mean ($\mu$) and Standard Deviation ($\sigma$) of the scores in the current batch.
+$$ Z = \frac{Score - \mu}{\sigma} $$
+
+| Priority | Threshold | Meaning |
+| :--- | :--- | :--- |
+| **Breaking** | $Z > 3.0$ | **Statistical Anomaly** (Top ~0.1%). A massive deviation from the baseline. |
+| **Must See** | $Z > 1.5$ | **Significant Outlier**. Important rising content. |
+| **Standard** | $Z \le 1.5$ | Routine noise. |
+
+**C. Schema Drift Protection**
+We check for `reblogs_count` OR `boosts_count`, and `favourites_count` OR `likes_count` to ensure API changes don't silence alerts.
+
+### 3. AI Semantic Refinement (Gemini 2.5)
+The Z-Score determines *if* it's important. The AI determines *what* it is.
+- **Context Awareness**: Classifies into topics (Politics, Tech, etc.).
+- **Smart Demotion**: If a post has $Z > 3.0$ (Breaking) but the AI categorizes it as "Gaming" or "Fitness", it is **demoted** to "Must See".
+- **Fallback**: If AI is down, the system purely relies on the Z-Score priority. We never fail silent. No more keyword regex.
 - **Sentiment Engine**: A dedicated AI agent labels each story as **"BULLISH"** (Green), **"BEARISH"** (Red), or "Neutral".
 - **Dynamic Glow**: Cards "breathe" with a neon glow if they are categorized as high-impact Tech/Cyber news.
 
