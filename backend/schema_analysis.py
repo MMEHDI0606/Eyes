@@ -9,29 +9,41 @@ from schema_detector import schema_detector
 from epistemic_enrichment import epistemic_analysis
 from censorship_detector import censorship_detector
 
+# Import Suppression-Only modules
+from noise_filter import purge_noise
+from suppression_gateway import suppression_gateway, crisis_classifier
+from shadow_boost import apply_shadow_boost
+
 def schema_comprehensive_analysis(
     content: str,
     raw_status: dict,
     image_url: Optional[str] = None
-) -> Dict:
+) -> Optional[Dict]:
     """
-    Complete schema-grounded intelligence analysis
+    SUPPRESSION-ONLY Pipeline
     
-    Returns enriched intelligence package with:
-    - Schema entity matching
-    - Velocity Z-score
-    - Silence Gradient (not binary suppression)
-    - Epistemic analysis with confidence levels
-    - Provenance tracking
-    - UI intensity mapping
+    Filters:
+    1. Noise Floor Purge (immediate deletion)
+    2. Suppression-Only Gateway (schema match OR suppression >8)
+    3. Crisis Signal Classification (fixed Tech hallucination)
+    4. Shadow-Signal Boost (target regions with ≥20 reblogs)
+    
+    Returns:
+        None if filtered out
+        Dict with intelligence package if allowed through
     """
+    
+    # FILTER 1: NOISE FLOOR PURGE
+    if purge_noise(content):
+        # DELETED - mainstream slop
+        return None
     
     reblogs = raw_status.get('reblogs_count', 0)
     
-    # Extract entities (keep legacy for compatibility)
+    # Extract entities
     legacy_entities = censorship_detector.process_post(content)
     
-    # Run schema-grounded analysis (PRIORITY SYSTEM)
+    # Run schema-grounded analysis
     schema_analysis = schema_detector.analyze_post(
         content=content,
         gdelt_count=0,  # Will be populated after GDELT query
@@ -39,18 +51,50 @@ def schema_comprehensive_analysis(
         reblogs=reblogs
     )
     
-    # If no schema match, fall back to legacy system
-    if not schema_analysis['matched']:
-        # Use legacy comprehensive_analysis
-        return censorship_detector.comprehensive_analysis(
-            content,
-            legacy_entities,
-            image_url,
-            raw_status
-        )
+    # FILTER 2: SUPPRESSION-ONLY GATEWAY
+    # Calculate preliminary suppression metric for gateway check
+    preliminary_suppression = 0
+    if schema_analysis['matched']:
+        preliminary_suppression = schema_analysis['silence_gradient']['gradient']
     
-    # Schema match detected - proceed with schema-grounded workflow
+    gateway_check = suppression_gateway.should_allow(content, preliminary_suppression)
+    
+    if not gateway_check[0]:
+        # REJECTED - not in schema, not suppressed
+        print(f"[🚫 GATEWAY REJECT] {gateway_check[1]}")
+        return None
+    
+    print(f"[✅ GATEWAY PASS] {gateway_check[1]}")
+    
+    # Post passed gateway - proceed with full analysis
+    
+    # If no schema match but high suppression, use legacy system
+    if not schema_analysis['matched']:
+        # Use crisis classifier instead of broken AI classifier
+        classification = crisis_classifier.classify(content)
+        
+        return {
+            'suppression_metric': preliminary_suppression,
+            'confidence': 50,
+            'verdict': 'high_suppression_no_schema',
+            'category': classification['category'],
+            'subcategory': classification['subcategory'],
+            'impact_score': classification['impact_score'],
+            'is_crisis': classification['is_crisis'],
+            'sentiment': classification['sentiment'],
+            'schema_matched': False,
+            'entities': legacy_entities,
+            'gdelt_count': 0,
+            'rss_count': 0,
+            'reblogs_count': reblogs,
+            'content': content,
+        }
+    
+    # Schema match detected - full pipeline
     print(f"[📋 SCHEMA MATCH] Domain: {schema_analysis['primary_domain']} | Entity: {schema_analysis['primary_entity']}")
+    
+    # Use crisis classifier for categorization
+    classification = crisis_classifier.classify(content)
     
     # Query GDELT and RSS for actual counts
     gdelt_count = 0
@@ -111,6 +155,13 @@ def schema_comprehensive_analysis(
         'confidence': confidence,
         'verdict': verdict,
         
+        # Classification (Crisis Classifier)
+        'category': classification['category'],
+        'subcategory': classification['subcategory'],
+        'impact_score': classification['impact_score'],
+        'is_crisis': classification['is_crisis'],
+        'sentiment': classification['sentiment'],
+        
         # Schema Data
         'schema_matched': True,
         'primary_domain': schema_analysis['primary_domain'],
@@ -152,9 +203,9 @@ def schema_comprehensive_analysis(
         
         # Entities
         'entities': [e[0] for e in schema_analysis['entities']],
-        'entity_details': schema_analysis['entities'],  # Full details with domains and confidence
+        'entity_details': schema_analysis['entities'],
         
-        # Legacy fields (for UI compatibility)
+        # Legacy fields
         'narrative': epistemic_result.get('narrative_delta', {}).get('explanation', ''),
         'analysis': f"Schema: {schema_analysis['primary_domain']} | Silence: {silence_gradient['tier']} | Z-score: {schema_analysis.get('velocity_zscore', 0):.1f}σ",
         
@@ -175,18 +226,25 @@ def schema_comprehensive_analysis(
             'glow_color': get_intensity_color(suppression_metric)
         },
         
-        # Visual Verification (if image present)
-        'visual_verification': None,  # Would call Gemini Vision if image_url provided
+        # Visual Verification
+        'visual_verification': None,
         'image_url': image_url,
         
-        # Translation (if non-English)
+        # Translation
         'translation': None,
         'original_language': None,
         'original_text': None,
         
         # Guardrail Warning
         'guardrail_warning': False,
+        
+        # Reblogs
+        'reblogs_count': reblogs,
     }
+    
+    # FILTER 4: SHADOW-SIGNAL BOOST
+    # Apply target region boost if qualified
+    intel_package = apply_shadow_boost(raw_status, intel_package)
     
     return intel_package
 
