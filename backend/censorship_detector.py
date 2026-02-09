@@ -32,6 +32,13 @@ except ImportError:
     MultilingualTranslator = None
     ShadowSignalFetcher = None
 
+# Import Noise Filter (Ruthless OSINT)
+try:
+    from noise_filter import noise_filter
+except ImportError:
+    print("[⚠️ NOISE FILTER] Module not found.")
+    noise_filter = None
+
 # Initialize spacy for entity extraction
 try:
     nlp = spacy.load("en_core_web_sm")
@@ -39,9 +46,23 @@ except:
     print("[⚠️ SPACY] Model not loaded. Entity extraction will use fallback.")
     nlp = None
 
+# ... (rest of imports)
+
 # Initialize Gemini for framing analysis
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 gemini_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+
+# Import Suppression Refactors (FMEA Remediation)
+try:
+    from suppression_discriminators import suppression_discriminator
+    from event_lifecycle import lifecycle_manager, EventState
+    from attention_displacement import attention_detector
+    print("[✅ SUPPRESSION ENGINE] Advanced discriminators loaded.")
+except ImportError as e:
+    print(f"[⚠️ SUPPRESSION ENGINE] Failed to load modules: {e}")
+    suppression_discriminator = None
+    lifecycle_manager = None
+    attention_detector = None
 
 # 🚨 SAFETY GUARDRAILS: DISABLED FOR INTELLIGENCE GATHERING 🚨
 # We are building a war correspondent tool, not a social media app.
@@ -308,7 +329,7 @@ class SuppressionMonitor:
     
     def __init__(self):
         self.monitoring_entities = {}
-        self.suppression_threshold_minutes = 120
+        self.suppression_threshold_minutes = 60 # Updated to 60m per user request
         
     def check_entity(self, entity: str, mastodon_volume: int, mainstream_volume: int) -> Dict:
         """
@@ -768,10 +789,54 @@ class CensorshipDetector:
         self.gdelt_client = GDELTClient()
         self.rss_client = RSSClient()
         
-    def process_post(self, content: str) -> List[str]:
+        # FMEA Components
+        self.suppression_discriminator = suppression_discriminator
+        self.lifecycle_manager = lifecycle_manager
+        self.attention_detector = attention_detector
+        self.noise_filter = noise_filter
+        
+    def process_post(self, content: str, post_data: Optional[Dict] = None) -> List[str]:
         """Process incoming post, extract entities, update volume tracking"""
+        
+        # 0. Ruthless Pre-Filter (Version Numbers & Categorical Noise)
+        if noise_filter:
+            is_noise, reason, _ = noise_filter.check_is_noise(content)
+            if is_noise:
+                print(f"[🗑️ RUTHLESS FILTER] Dropped: {reason}")
+                return []
+
         entities = self.entity_extractor.extract_entities(content)
         
+        # 1. Update Attention Displacement Windows
+        if self.attention_detector:
+            self.attention_detector.update_velocity_windows(content)
+            
+        # 2. Track Instance/Language for Entropy Analysis
+        if post_data and self.suppression_discriminator:
+            try:
+                # Extract instance from URL or account
+                instance = "unknown"
+                if post_data.get('url'):
+                    # quick parse: https://mastodon.social/@user/123 -> mastodon.social
+                    schema_stripped = post_data['url'].split('//')[-1]
+                    instance = schema_stripped.split('/')[0]
+                elif post_data.get('account', {}).get('url'):
+                    schema_stripped = post_data['account']['url'].split('//')[-1]
+                    instance = schema_stripped.split('/')[0]
+                
+                lang = post_data.get('language', 'unknown')
+                
+                for entity in entities:
+                    # Update maps manually here since the module doesn't expose a simple single record method
+                    # But the module has `calculate_instance_entropy` which takes a list on demand.
+                    # We should probably store them in the module or locally.
+                    # The module has `entity_instance_map` defaultdict.
+                    self.suppression_discriminator.entity_instance_map[entity][instance] += 1
+                    self.suppression_discriminator.entity_language_map[entity][lang].append(content)
+                    
+            except Exception as e:
+                print(f"[⚠️ DISCRIMINATOR ERROR]: {e}")
+
         print(f"[📝 POST] Processed: {content[:60]}...")
         print(f"[🔍 EXTRACTED] {len(entities)} entities: {entities[:5]}")
         
@@ -780,6 +845,18 @@ class CensorshipDetector:
             current_volume = self.volume_tracker.get_current_volume(entity, window_minutes=60)
             z_score = self.volume_tracker.calculate_z_score(entity)
             print(f"[📊 {entity}] Volume: {current_volume}/hr | Z-score: {z_score:.2f}σ")
+            
+            # 2.5 "So What?" Test (High Z + No Intelligence Keyword -> TRASH)
+            if noise_filter and not noise_filter.so_what_test(content, z_score):
+                continue
+            
+            # 3. Check Lifecycle State
+            if self.lifecycle_manager:
+                event = self.lifecycle_manager.register_event(
+                    entity=entity,
+                    social_velocity=z_score
+                )
+                print(f"[⏳ LIFECYCLE] {entity}: {event.state.value} ({event.get_age_hours():.1f}h old)")
         
         return entities
     
@@ -791,8 +868,8 @@ class CensorshipDetector:
         3. Query GDELT + RSS for entities
         4. Run narrative analysis (3-step Gemini)
         5. If image present, run visual verification
-        6. Calculate final suppression metric (1-10)
-        7. INVERTED DISCOVERY: Force-push if Z>2 and coverage=0
+        6. Calculate suppression scores (Z-score, Entropy, ADR)
+        7. Determine Lifecycle State
         
         Returns complete intelligence package for UI
         """
@@ -843,6 +920,55 @@ class CensorshipDetector:
             gdelt_count, rss_count = 0, 0
         
         mainstream_volume = len(gdelt_articles) + len(rss_articles)
+
+        # ---------------------------------------------------------
+        # 🛡️ FMEA SUPPRESSION LOGIC (The "Truth-Hardening" Layer)
+        # ---------------------------------------------------------
+        discriminator_result = {}
+        lifecycle_result = {}
+        adr_result = {}
+        fmea_confidence = 0
+        
+        if self.suppression_discriminator and entities:
+            entity = entities[0]
+            
+            # adapter: reconstruct lists from aggregated maps
+            inst_map = self.suppression_discriminator.entity_instance_map[entity]
+            dummy_mentions = [{'instance': i} for i, c in inst_map.items() for _ in range(c)]
+            
+            lang_map = self.suppression_discriminator.entity_language_map[entity]
+            dummy_posts = [{'language': l, 'content': c} for l, contents in lang_map.items() for c in contents]
+            
+            # Calculate suppression confidence
+            discriminator_result = self.suppression_discriminator.calculate_suppression_confidence(
+                entity=entity,
+                z_score=z_score,
+                mentions=dummy_mentions,
+                multilingual_posts=dummy_posts,
+                government_wires=0, # TODO: Separate wires
+                pr_wires=0,
+                gdelt_count=gdelt_count
+            )
+            
+            # Apply Temporal Decay (Truth-to-Latency)
+            if self.lifecycle_manager:
+                lifecycle_result = self.lifecycle_manager.get_temporal_adjusted_confidence(
+                    entity,
+                    discriminator_result.get('confidence', 0)
+                )
+                fmea_confidence = lifecycle_result.get('adjusted_confidence', 0)
+            else:
+                fmea_confidence = discriminator_result.get('confidence', 0)
+        
+        # Calculate Attention Displacement (Noise Weaponization)
+        if self.attention_detector:
+            adr_result = self.attention_detector.calculate_adr()
+            
+            # If ADR is critical, boost suppression usage
+            if adr_result.get('severity') in ['high', 'critical']:
+                print(f"[🚨 ATTENTION DISPLACEMENT] Noise flooding detected! ADR={adr_result['adr']:.1f}")
+
+        # ---------------------------------------------------------
         
         # 🚨 SHADOW SIGNAL AUTO-RANK 🚨
         if shadow_signal_result and shadow_signal_result.get('auto_rank_1'):
@@ -851,7 +977,7 @@ class CensorshipDetector:
             confidence = 95
             verdict = 'shadow_signal'
             narrative_result = {
-                'narrative': f"High-engagement geopolitical content ({shadow_signal_result.get('reblogs')} reblogs) from conflict zone hashtags",
+                'narrative': f"High-engagement content ({shadow_signal_result.get('reblogs')} reblogs) from conflict zone hashtags",
                 'gdelt_coverage': 'bypassed',
                 'rss_coverage': 'bypassed',
                 'vital_signal': True,
@@ -861,26 +987,29 @@ class CensorshipDetector:
                 'reasoning': f"Shadow Signal: {shadow_signal_result.get('matched_hashtags')} with {shadow_signal_result.get('reblogs')} reblogs. Auto-ranked #1."
             }
         else:
-            # Normal inverted discovery logic
+            # Normal inverted discovery logic (Legacy + FMEA)
             inverted_discovery = False
-            if z_score > 2.0 and mainstream_volume == 0:
+            
+            # Check FMEA Confidence OR Legacy Z-score
+            start_inverted = (z_score > 2.0 and mainstream_volume == 0) or (fmea_confidence > 75)
+            
+            if start_inverted:
                 inverted_discovery = True
                 entity_name = entities[0] if entities else 'Unknown topic'
-                print(f"[🚨 INVERTED DISCOVERY] '{entity_name}' - Z={z_score:.1f}σ, Coverage=0")
-                print(f"[📊 METRICS] Social surge detected but ZERO mainstream articles")
+                print(f"[🚨 INVERTED DISCOVERY] '{entity_name}' - Z={z_score:.1f}σ, Confidence={fmea_confidence:.1f}%")
                 
                 suppression_metric = 10
-                confidence = 90
+                confidence = max(90, int(fmea_confidence))
                 verdict = "suppression"
                 narrative_result = {
-                    'narrative': f"Significant social media activity about {entity_name} with zero mainstream coverage",
+                    'narrative': f"Significant social anomaly about {entity_name} with zero mainstream coverage",
                     'gdelt_coverage': 'none',
                     'rss_coverage': 'none',
                     'framing_match': False,
                     'verdict': 'suppression',
                     'suppression_metric': 10,
-                    'confidence': 90,
-                    'reasoning': f"Social media anomaly (Z={z_score:.1f}σ) with complete mainstream blackout. Likely suppression or editorial gap."
+                    'confidence': confidence,
+                    'reasoning': f"Social anomaly (Z={z_score:.1f}σ) with high suppression confidence ({fmea_confidence:.1f}%). {lifecycle_result.get('explanation', '')}"
                 }
             else:
                 # Normal narrative analysis
@@ -915,6 +1044,15 @@ class CensorshipDetector:
             'z_score': round(z_score, 2),
             'inverted_discovery': inverted_discovery if not shadow_signal_result else False,
             'force_top': inverted_discovery or (shadow_signal_result and shadow_signal_result.get('auto_rank_1')),
+            
+            # FMEA Fields
+            'fmea_confidence': fmea_confidence,
+            'lifecycle_state': lifecycle_result.get('state'),
+            'instance_entropy': discriminator_result.get('factors', {}).get('entropy'),
+            'semantic_convergence': discriminator_result.get('factors', {}).get('convergence'),
+            'adr': adr_result.get('adr'),
+            'adr_severity': adr_result.get('severity'),
+            
             **narrative_result
         }
         
@@ -953,10 +1091,34 @@ class CensorshipDetector:
         # Combined mainstream volume
         mainstream_volume = gdelt_count + rss_count
         
-        # Check suppression pattern
+        # Check suppression pattern using Legacy Monitor (keep for backward compat)
         suppression_status = self.suppression_monitor.check_entity(
             entity, mastodon_volume, mainstream_volume
         )
+        
+        # ENHANCED: Use Discriminator if available
+        if self.suppression_discriminator:
+            # Reconstruct dummy lists (shim)
+            inst_map = self.suppression_discriminator.entity_instance_map[entity]
+            dummy_mentions = [{'instance': i} for i, c in inst_map.items() for _ in range(c)]
+            
+            lang_map = self.suppression_discriminator.entity_language_map[entity]
+            dummy_posts = [{'language': l, 'content': c} for l, contents in lang_map.items() for c in contents]
+            
+            discriminator_result = self.suppression_discriminator.calculate_suppression_confidence(
+                entity=entity,
+                z_score=self.volume_tracker.calculate_z_score(entity),
+                mentions=dummy_mentions,
+                multilingual_posts=dummy_posts,
+                gdelt_count=gdelt_count
+            )
+            
+            suppression_status['confidence'] = discriminator_result.get('confidence')
+            suppression_status['breakdown'] = discriminator_result.get('factors')
+            
+            if discriminator_result.get('confidence', 0) > 75:
+                suppression_status['suppressed'] = True
+                suppression_status['status'] = 'suppressed' 
         
         # If suppressed for 120+ minutes, perform framing analysis
         if suppression_status.get('suppressed'):

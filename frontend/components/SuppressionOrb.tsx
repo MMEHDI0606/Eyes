@@ -119,9 +119,9 @@ const styles = StyleSheet.create({
     },
     backgroundPosition: {
         position: 'absolute',
-        top: '20%',
+        top: '60%',  // Lowered for better centering
         left: '50%',
-        transform: [{ translateX: -150 }, { translateY: -150 }],
+        transform: [{ translateX: -150 }, { translateY: -150 }], // Adjust if size changes, assuming 300px
         zIndex: 0,
         opacity: 0.4,
     },

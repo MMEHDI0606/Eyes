@@ -58,7 +58,16 @@
                 "Saudi royals",
                 "MbS",
                 "Netanyahu",
-                "Likud"
+                "Likud",
+                "Xi Jinping",
+                "Benjamin Netanyahu",
+                "Recep Tayyip Erdogan",
+                "Ali Khamenei",
+                "Abdel Fattah el-Sisi",
+                "Vladimir Putin",
+                "Volodymyr Zelensky",
+                "Joe Biden",
+                "Donald Trump"
             ]
         },
         "intelligence_leaks_classified": {
@@ -186,5 +195,40 @@
             "Limited distribution",
             "Reduced visibility"
         ]
+    },
+    "suppression_metrics_v2": {
+        "description": "Probabilistic suppression scoring (0-100) replacing binary flags",
+        "fields": {
+            "suppression_confidence": {
+                "type": "float",
+                "range": "0-100",
+                "description": "Composite score of velocity, entropy, convergence, and silence"
+            },
+            "instance_entropy": {
+                "type": "float",
+                "range": "0-1",
+                "description": "Cross-instance spread (0=localized botnet, 1=organic consensus)"
+            },
+            "semantic_convergence": {
+                "type": "float",
+                "range": "0-1",
+                "description": "Narrative similarity across distinct language groups"
+            },
+            "attention_displacement_ratio": {
+                "type": "float",
+                "description": "Ratio of celebrity/sports noise velocity to political entity collapse"
+            },
+            "lifecycle_state": {
+                "type": "enum",
+                "values": [
+                    "Emergent",
+                    "Unverified",
+                    "Latency Gap",
+                    "Confirmed",
+                    "Suppressed",
+                    "Normalized"
+                ]
+            }
+        }
     }
 }

@@ -153,7 +153,7 @@ export default function SovereignTerminal() {
 
             {/* Suppression Orb (Nexus Moon Core) */}
             <SuppressionOrb
-                suppressionDelta={stats.suppressionDelta}
+                suppressionLevel={stats.suppressionDelta}
                 size={300}
                 isBackground
             />
@@ -268,9 +268,11 @@ const styles = StyleSheet.create({
     header: {
         padding: SovereignLayout.spacing.xl,
         paddingTop: SovereignLayout.spacing.lg,
-        borderBottomWidth: 0.5,
-        borderBottomColor: SovereignColors.glassBorderThin,
-        backgroundColor: 'rgba(2, 2, 2, 0.8)',
+        alignItems: 'center', // Center content horizontally
+        // Removed border and background to let orb shine through
+        // borderBottomWidth: 0.5,
+        // borderBottomColor: SovereignColors.glassBorderThin,
+        // backgroundColor: 'rgba(2, 2, 2, 0.8)',
     },
     title: {
         ...SovereignTypography.headline,

@@ -1,0 +1,164 @@
+{
+    "schema_version": "1.0",
+    "name": "Categorical Negative Filter",
+    "purpose": "Exclude high-availability, low-intelligence news that is widely syndicated and structurally unlikely to be suppressed",
+    "apply_stage": "pre_ingestion",
+    "filter_mode": "hard_exclude",
+    "categories": {
+        "marketing": {
+            "rationale": "Promotional content and obvious advertisements",
+            "keywords": [
+                "Sale now on",
+                "Discount code",
+                "Buy now",
+                "Limited time offer",
+                "Merch drop",
+                "Subscription",
+                "Giveaway",
+                "Contest alert",
+                "Partner",
+                "Ad",
+                "Sponsored"
+            ]
+        },
+        "sports": {
+            "rationale": "Globally syndicated competitive events with no suppression vector",
+            "keywords": [
+                "Olympics",
+                "World Cup",
+                "FIFA",
+                "UEFA",
+                "NFL",
+                "NBA",
+                "NHL",
+                "Match result",
+                "Final score",
+                "Captain announced",
+                "Transfer news",
+                "Injury update",
+                "Medal tally",
+                "League standings",
+                "Goal",
+                "Touchdown",
+                "Homerun",
+                "VAR check",
+                "Penalty kick"
+            ]
+        },
+        "commodity_tech": {
+            "rationale": "Routine technology and consumer product announcements",
+            "keywords": [
+                "New smartphone",
+                "Product launch",
+                "Software update",
+                "Patch notes",
+                "App update",
+                "Gaming update",
+                "Specs leaked",
+                "Tech review",
+                "iOS 17",
+                "Android 14",
+                "iPhone 16",
+                "Galaxy S24",
+                "v2.0",
+                "v3.0"
+            ]
+        },
+        "routine_environment": {
+            "rationale": "Expected environmental and weather updates with no anomaly or disruption signal",
+            "keywords": [
+                "Weather forecast",
+                "Heatwave expected",
+                "Rainfall update",
+                "Snowfall alert",
+                "Seasonal temperatures",
+                "Humidity levels",
+                "Weather update",
+                "Mild rain",
+                "Rain",
+                "Forecast"
+            ]
+        },
+        "art_entertainment": {
+            "rationale": "Cultural production and entertainment are structurally over-amplified and never suppressed",
+            "keywords": [
+                "Movie",
+                "Film",
+                "TV series",
+                "Netflix",
+                "Actor",
+                "Actress",
+                "Director",
+                "Art exhibition",
+                "Gallery",
+                "Music release",
+                "Album",
+                "Concert",
+                "Tour dates",
+                "Awards",
+                "Oscars",
+                "Grammys"
+            ]
+        },
+        "lifestyle_identity": {
+            "rationale": "Lifestyle, identity, and social discourse have no suppression vector in mainstream media",
+            "keywords": [
+                "LGBTQ",
+                "Pride",
+                "Queer",
+                "Trans",
+                "Gender identity",
+                "Sexual orientation",
+                "Mental health awareness",
+                "Self care",
+                "Wellness",
+                "Fitness journey",
+                "Diet tips",
+                "Body positivity",
+                "Fashion",
+                "Makeup"
+            ]
+        },
+        "celebrity_influencer": {
+            "rationale": "Celebrity discourse is algorithmically privileged and incompatible with suppression logic",
+            "keywords": [
+                "Influencer",
+                "Viral celebrity",
+                "Red carpet",
+                "Instagram star",
+                "TikTok famous",
+                "Fanbase",
+                "Stan",
+                "Celebrity apology"
+            ]
+        }
+    },
+    "hard_exclusion_policy": {
+        "non_suppressible_domains": [
+            "art_entertainment",
+            "lifestyle_identity",
+            "celebrity_influencer",
+            "sports",
+            "commodity_tech",
+            "routine_environment",
+            "marketing"
+        ],
+        "override_allowed": false
+    },
+    "override_rules": {
+        "allow_if_cooccurs_with_intelligence_domain": true,
+        "intelligence_domains": [
+            "armed_conflict_humanitarian",
+            "information_control_censorship",
+            "security_surveillance_civil_control",
+            "infrastructure_disruption"
+        ],
+        "notes": "Negative filter is bypassed if post intersects with an intelligence-relevant domain"
+    },
+    "audit_properties": {
+        "explainable": true,
+        "deterministic": true,
+        "reversible": true,
+        "llm_required": false
+    }
+}

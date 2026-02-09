@@ -122,30 +122,54 @@ ENTERTAINMENT_KEYWORDS = {
 }
 
 # Re-define CATEGORIES map for fallback
+# Re-define CATEGORIES map for strict Geopolitical Intelligence focus
 CATEGORIES = {
-    "Tech": TECH_KEYWORDS,
-    "Fitness": FITNESS_KEYWORDS,
-    "Sports": SPORTS_KEYWORDS,
-    "Politics": POLITICS_KEYWORDS,
-    "Business": BUSINESS_KEYWORDS,
-    "Science": SCIENCE_KEYWORDS,
-    "Entertainment": ENTERTAINMENT_KEYWORDS
+    "Geopolitics": POLITICS_KEYWORDS
+    # Removed: Tech, Fitness, Sports, Business, Science, Entertainment
+    # These domains are handled by the Hard Exclusion Policy in NoiseFilter
 }
 
 # Updated Categorization Logic using Gemini
 # 1. Define the Schema (The Contract)
 class NewsClassification(BaseModel):
-    category: Literal["Global", "Local", "Tech", "Fitness", "Sports", "Politics", "Business", "Science", "Entertainment"]
+    category: str = Field(description="e.g. Global, Local, Tech, Fitness, Sports, Politics, Business, Science, Entertainment, or a new dynamic category.")
     is_breaking: bool = Field(description="True ONLY for sudden, high-impact events like disasters or war.")
     sentiment: Literal["Bullish", "Bearish", "Neutral"]
     impact_score: int = Field(ge=1, le=10, description="1=Noise, 10=World-Changing")
     reasoning: str = Field(description="One sentence why this category was chosen.")
 
 # Optimized Hybrid Classifier
-def classify_post(content: str):
+def classify_post(content: str, source: str = ""):
     # 0. Pre-Check: Client Availability
     if not client:
         return NewsClassification(category="Global", is_breaking=False, sentiment="Neutral", impact_score=1, reasoning="Client unavailable")
+    
+    # 0.5 ADVERSARIAL AUDIT (Noise Shield)
+    # Check against Noise Filter rules (Source Scoring, Gravity Multipliers, Categorical Exclusion)
+    if censorship_detector.noise_filter:
+        audit_result = censorship_detector.noise_filter.evaluate_post(content, source_name=source)
+        
+        # If Hard Drop or Noise Category
+        if audit_result['verdict'] == 'DROP':
+            print(f"[🗑️ ADVERSARIAL SHIELD] Dropped: {audit_result['rationale']}")
+            return NewsClassification(
+                category=audit_result['category'],
+                is_breaking=False,
+                sentiment="Neutral",
+                impact_score=audit_result['impact_score'], # Should be 0
+                reasoning=audit_result['rationale']
+            )
+        
+        # If Retain but Re-Categorized (e.g. "Fatal Crash" override)
+        if audit_result['category'] != "General":
+             print(f"[🛡️ CONTEXTUAL OVERRIDE] {audit_result['rationale']}")
+             return NewsClassification(
+                 category=audit_result['category'], # e.g. "Security/Disaster"
+                 is_breaking=False, # Could be true if vital? Let heuristic handle breaking check
+                 sentiment="Neutral",
+                 impact_score=audit_result['impact_score'],
+                 reasoning=audit_result['rationale']
+             )
 
     content_lower = content.lower()
 
@@ -197,9 +221,18 @@ def classify_post(content: str):
         print(f"[🤖 AI CLASSIFYING]: {content[:60]}...")
 
         prompt = f"""
-        System: You are an Elite Intelligence Analyst. Current Date: {datetime.now().strftime("%B %d, %Y")}. 
+        System: You are an Elite Intelligence Analyst for Project EYES. Current Date: {datetime.now().strftime("%B %d, %Y")}. 
+        
+        MISSION DOCTRINE:
+        We track ONLY: Geopolitics, Armed Conflict, State Repression, Intelligence Leaks, Infrastructure Collapse, and Human Rights Abuses.
+        
+        HARD EXCLUSION POLICY:
+        - Sports, Entertainment, Lifestyle, Celebrity Gossip, Consumer Tech (Gadgets), and Marketing are BANNED.
+        - If the post is related to these topics -> MARK AS CATEGORY 'NOISE' WITH IMPACT SCORE 0.
+        - Do NOT create categories like 'Sports' or 'Entertainment'. Use 'NOISE'.
+        
         Only mark is_breaking=True for sudden, high-impact events like disasters or war. 
-        Viral memes or product launches are NOT breaking.
+        Viral memes or product launches are NOT breaking; they are NOISE.
         
         Task: Analyze this Mastodon post for the Eyes Intelligence Terminal.
         Post: {content}
@@ -534,8 +567,14 @@ def get_feed(limit: int = 40, max_id: Optional[str] = None):
                 lang = real_post.get('language')
                 final_content = translate_if_needed(clean_content_raw, lang)
                 
-                # AI Classification
-                classification = classify_post(final_content)
+                # Helpers
+                account = real_post.get('account', {})
+                display_name = account.get('display_name') or account.get('username') or "Unknown"
+                username = account.get('acct') or "unknown"
+                avatar = account.get('avatar') or ""
+
+                # AI Classification (Now with Source Scoring)
+                classification = classify_post(final_content, source=display_name)
                 
                 # Map to legacy priority for frontend compatibility
                 priority = "Standard"
@@ -543,12 +582,6 @@ def get_feed(limit: int = 40, max_id: Optional[str] = None):
                     priority = "Breaking"
                 elif classification.impact_score >= 6:
                     priority = "Must See"
-                
-                # Helpers
-                account = real_post.get('account', {})
-                display_name = account.get('display_name') or account.get('username') or "Unknown"
-                username = account.get('acct') or "unknown"
-                avatar = account.get('avatar') or ""
                 
                 batch_posts.append(Post(
                     id=str(real_post['id']),
@@ -813,7 +846,7 @@ async def get_unfiltered_feed(limit: int = 20):
                     image_url = media[0].get('url')
                 
                 # Extract entities
-                entities = censorship_detector.process_post(clean_content)
+                entities = censorship_detector.process_post(clean_content, status)
                 
                 # Run comprehensive intelligence analysis (include full post data for Shadow Signal detection)
                 analysis = await asyncio.get_event_loop().run_in_executor(
@@ -884,6 +917,7 @@ async def get_unfiltered_feed(limit: int = 20):
             'feed': intelligence_feed,
             'count': len(intelligence_feed),
             'inverted_discoveries': sum(1 for p in intelligence_feed if p.get('force_top')),
+            'shadow_signals': sum(1 for p in intelligence_feed if p.get('shadow_signal')),
             'sources': {
                 'social': 'Mastodon Local',
                 'news_db': 'GDELT v2 DOC API',
@@ -924,7 +958,7 @@ async def get_post_context(post_id: str):
         clean_content = re.sub(r'<[^>]+>', '', status.get('content', ''))
         
         # Extract entities for context
-        entities = censorship_detector.process_post(clean_content)
+        entities = censorship_detector.process_post(clean_content, status)
         
         # Get deep OSINT context
         context = get_deep_context(clean_content, entities)
@@ -1078,7 +1112,8 @@ async def process_and_broadcast(status):
             entities = await loop.run_in_executor(
                 None, 
                 censorship_detector.process_post, 
-                final_content
+                final_content,
+                status
             )
             
             # Cache this post for framing analysis
