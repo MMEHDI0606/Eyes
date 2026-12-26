@@ -67,8 +67,10 @@ baseline before it can be scored.
 
 - Topics are hashtags only.
 - Bluesky and Mastodon users skew English-speaking and technical.
-- GDELT searches English translations, so a hashtag in a non-Latin script cannot be
-  checked there and is not flagged.
+- GDELT searches English text. A hashtag in another script is searched by the English
+  name of the Wikidata item it names (Arabic, Farsi, Urdu and Hebrew spellings are
+  tried), or by a model translation when Workers AI is configured. A tag with no English
+  name found, such as a slogan, cannot be checked in GDELT and is not flagged.
 - GDELT often answers slowly or refuses requests; flagging waits until it answers.
 - Posts shown as samples are unverified.
 

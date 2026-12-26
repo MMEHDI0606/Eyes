@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from . import config
+from . import config, llm
 from .models import Article, CoverageCheck
 
 log = logging.getLogger("eyes.coverage")
@@ -28,6 +28,13 @@ GDELT_SPACING = 6.0   # seconds between requests; the documented limit is one pe
 GDELT_BACKOFF = 15.0  # extra wait before the single retry after a 429
 GDELT_TIMEOUT = 45.0  # responses regularly take 10 to 30 seconds
 GDELT_MIN_WORD = 3    # shorter keywords are rejected unless inside a phrase
+
+WIKIDATA_URL = "https://www.wikidata.org/w/api.php"
+# Wikimedia refuses clients that do not say who runs them.
+WIKIDATA_USER_AGENT = "Eyes/0.1 (+https://github.com/MMEHDI0606/Eyes)"
+# Languages whose Wikidata names are searched for a tag, by the script it is written
+# in, after the language of the posts themselves.
+SCRIPT_LANGS = {"ARABIC": ("ar", "fa", "ur"), "HEBREW": ("he",)}
 
 FEEDS = json.loads(Path(__file__).with_name("feeds.json").read_text("utf-8"))["feeds"]
 FEED_TIMEOUT = 20.0
@@ -68,6 +75,32 @@ def terms(display: str) -> list[str]:
     return out.replace("_", " ").split() or [tag]
 
 
+async def english_terms(words: list[str], lang: str) -> list[str] | None:
+    """English search words for a tag in another script: the model's translation when
+    one is configured, else the English name of the Wikidata item the tag names.
+    None when neither knows it."""
+    phrase = " ".join(words)
+    translated = await llm.translate([phrase], lang)
+    if translated and _latin(translated[0]):
+        return re.findall(r"\w+", translated[0]) or None
+    script = unicodedata.name(next((c for c in phrase if c.isalpha()), " "), "").split(" ")[0]
+    async with httpx.AsyncClient(timeout=FEED_TIMEOUT, transport=_transport,
+                                 headers={"User-Agent": WIKIDATA_USER_AGENT}) as client:
+        for language in dict.fromkeys([lang, *SCRIPT_LANGS.get(script, ())]):
+            if language in ("und", "en"):
+                continue
+            try:
+                r = await client.get(WIKIDATA_URL, params={
+                    "action": "wbsearchentities", "search": phrase, "language": language,
+                    "uselang": "en", "type": "item", "limit": 1, "format": "json"})
+                label = r.json()["search"][0]["display"]["label"]
+            except (httpx.HTTPError, ValueError, LookupError, TypeError):
+                continue  # no item by that name, or the search was busy
+            if label["language"] in ("en", "mul") and _latin(label["value"]):
+                return re.findall(r"\w+", label["value"]) or None
+    return None
+
+
 # ---- GDELT --------------------------------------------------------------------
 
 _next_gdelt_slot = 0.0
@@ -105,8 +138,8 @@ def _gdelt_articles(body: dict) -> list[Article]:
             for a in body.get("articles", [])]  # no matches is an empty object
 
 
-async def _check_gdelt(display: str, now: datetime) -> CoverageCheck:
-    query = gdelt_query(terms(display))
+async def _check_gdelt(words: list[str], now: datetime) -> CoverageCheck:
+    query = gdelt_query(words)
     params = {"query": query, "mode": "artlist", "maxrecords": 75, "sort": "dateasc",
               "timespan": f"{config.COVERAGE_LOOKBACK_HOURS}h"}
     async with httpx.AsyncClient(timeout=GDELT_TIMEOUT, transport=_transport,
@@ -228,21 +261,27 @@ def matcher(words: list[str]):
     return lambda text: all(p.search(text) for p in each) or bool(joined.search(text))
 
 
-async def _check_rss(display: str, now: datetime) -> CoverageCheck:
-    words = terms(display)
-    matches = matcher(words)
+async def _check_rss(spellings: list[list[str]], now: datetime) -> CoverageCheck:
+    matchers = [matcher(words) for words in spellings]
     since = now - timedelta(hours=config.COVERAGE_LOOKBACK_HOURS)
     articles = [Article(i.title, i.url, outlet, min(i.published, now))
                 for outlet, items in (await _feed_items()).items()
-                for i in items if i.published >= since and matches(i.text)]
-    return CoverageCheck("rss", " ".join(words), "", now, articles)
+                for i in items if i.published >= since and any(m(i.text) for m in matchers)]
+    return CoverageCheck("rss", " / ".join(" ".join(words) for words in spellings), "",
+                         now, articles)
 
 
 async def check(display: str, lang: str, now: datetime) -> list[CoverageCheck]:
     """One check per source in SOURCES order. A source that could not be checked is
-    missing from the list; a check without articles means it was searched and had none."""
-    results = await asyncio.gather(_check_gdelt(display, now), _check_rss(display, now),
-                                   return_exceptions=True)
+    missing from the list; a check without articles means it was searched and had none.
+    A tag in another script is searched in GDELT by its English name, and in the feeds
+    by both spellings."""
+    words = terms(display)
+    english = None if _latin(display) else await english_terms(words, lang)
+    results = await asyncio.gather(
+        _check_gdelt(english or words, now),
+        _check_rss([words, english] if english else [words], now),
+        return_exceptions=True)
     checks = []
     for result in results:
         if isinstance(result, Unreachable):

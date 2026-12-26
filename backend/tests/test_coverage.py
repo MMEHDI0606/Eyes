@@ -39,7 +39,8 @@ def net(monkeypatch):
     clock = Clock()
     handlers = {"gdelt": lambda r: httpx.Response(200, json=GDELT),
                 "rss.example": lambda r: httpx.Response(200, text=RSS),
-                "atom.example": lambda r: httpx.Response(200, text=ATOM)}
+                "atom.example": lambda r: httpx.Response(200, text=ATOM),
+                "www.wikidata.org": lambda r: httpx.Response(200, json={"search": []})}
     seen = []
 
     def handle(request):
@@ -59,8 +60,8 @@ def net(monkeypatch):
     return handlers
 
 
-def run(display="#SomeEventName"):
-    return asyncio.run(coverage.check(display, "en", NOW))
+def run(display="#SomeEventName", lang="en"):
+    return asyncio.run(coverage.check(display, lang, NOW))
 
 
 @pytest.mark.parametrize("display, words", [
@@ -133,6 +134,36 @@ def test_gdelt_cannot_rule_out_coverage_in_other_scripts(net):
     net["gdelt"] = lambda r: httpx.Response(200, json={})
     assert [c.source for c in run("#خبر")] == ["rss"]
     assert [c.source for c in run("#État")] == ["gdelt", "rss"]
+
+
+def wikidata(names):
+    """Handler answering a search in one language with that language's entry in `names`."""
+    def handle(request):
+        value = names.get(request.url.params["language"])
+        label = {"value": value, "language": "en"}
+        return httpx.Response(200, json={"search": [{"display": {"label": label}}] if value else []})
+    return handle
+
+
+def test_tag_in_another_script_is_searched_by_its_english_name(net):
+    net["www.wikidata.org"] = wikidata({"ur": "Some Event"})
+    net["gdelt"] = lambda r: httpx.Response(200, json={})
+    gdelt, rss = run("#خبر", "und")  # no post language: ar and fa are tried before ur
+    assert [r.url.params["language"] for key, _, r in net["seen"]
+            if key == "www.wikidata.org"] == ["ar", "fa", "ur"]
+    assert (gdelt.query, gdelt.articles) == ("Some Event", [])  # searched, none found
+    assert rss.query == "خبر / Some Event"
+    assert [a.url for a in rss.articles] == ["https://o.example/1"]  # matched in English
+
+
+def test_english_name_comes_from_the_model_when_one_is_configured(net, monkeypatch):
+    async def translate(texts, lang):
+        return ["Some event."] if texts == ["خبر"] and lang == "ar" else None
+
+    monkeypatch.setattr(coverage.llm, "translate", translate)
+    gdelt, _ = run("#خبر", "ar")
+    assert gdelt.query == "Some event"
+    assert not [key for key, _, _ in net["seen"] if key == "www.wikidata.org"]
 
 
 def test_gdelt_timeout_is_unreachable(net):
