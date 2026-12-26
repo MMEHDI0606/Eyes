@@ -1,0 +1,67 @@
+"""Tunable parameters for Eyes. Every value can be overridden by an environment
+variable of the same name prefixed with EYES_ (for example EYES_WINDOW_SECONDS=120).
+
+No topic, hashtag, country or viewpoint may appear in this file or in scoring code.
+"""
+import os
+from datetime import datetime, timedelta, timezone
+
+
+def _int(name: str, default: int) -> int:
+    return int(os.getenv(f"EYES_{name}", default))
+
+
+def _float(name: str, default: float) -> float:
+    return float(os.getenv(f"EYES_{name}", default))
+
+
+DB_PATH = os.getenv("EYES_DB_PATH", "eyes.db")
+
+# Counting window. All counts, baselines and spike tests are per window ("bucket").
+WINDOW_SECONDS = _int("WINDOW_SECONDS", 3600)
+
+# Baseline: median and MAD of a topic over this many previous buckets (7 days of hours).
+BASELINE_WINDOWS = _int("BASELINE_WINDOWS", 168)
+# Buckets with ingestion data required before a topic can be scored at all.
+MIN_BASELINE_WINDOWS = _int("MIN_BASELINE_WINDOWS", 24)
+
+# Spike rule.
+SPIKE_Z = _float("SPIKE_Z", 3.5)
+CONSECUTIVE_WINDOWS = _int("CONSECUTIVE_WINDOWS", 2)
+MIN_AUTHORS = _int("MIN_AUTHORS", 30)  # distinct authors per bucket, summed over networks
+NETWORKS_REQUIRED = _int("NETWORKS_REQUIRED", 2)
+MIN_AUTHORS_PER_NETWORK = _int("MIN_AUTHORS_PER_NETWORK", 3)  # to count a network as present
+
+# Coverage rule.
+COVERAGE_FLOOR = _int("COVERAGE_FLOOR", 2)  # distinct publishers at or below this = not covered
+COVERAGE_LOOKBACK_HOURS = _int("COVERAGE_LOOKBACK_HOURS", 24)
+
+# A bucket counts as observed for a network when ingestion ran for at least this share of it.
+MIN_OBSERVED_FRACTION = _float("MIN_OBSERVED_FRACTION", 0.5)
+
+# Counts below this are not stored, to bound storage; scoring reads them as zero.
+MIN_STORED_AUTHORS = _int("MIN_STORED_AUTHORS", 3)
+
+# Sample posts kept per topic for evidence cards.
+SAMPLES_PER_TOPIC = _int("SAMPLES_PER_TOPIC", 20)
+SAMPLE_MIN_AUTHORS = _int("SAMPLE_MIN_AUTHORS", 10)  # only keep samples for topics this active
+
+
+def bucket_start(dt: datetime) -> str:
+    """UTC start of the bucket containing dt, as 'YYYY-MM-DDTHH:MM:SSZ'."""
+    epoch = int(dt.timestamp())
+    floored = epoch - epoch % WINDOW_SECONDS
+    return datetime.fromtimestamp(floored, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_bucket(bucket: str) -> datetime:
+    return datetime.strptime(bucket, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def previous_buckets(bucket: str, n: int) -> list[str]:
+    """The n buckets before `bucket`, oldest first."""
+    start = parse_bucket(bucket)
+    return [
+        (start - timedelta(seconds=WINDOW_SECONDS * i)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for i in range(n, 0, -1)
+    ]
