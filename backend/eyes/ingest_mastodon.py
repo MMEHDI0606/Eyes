@@ -52,7 +52,11 @@ def mentions_from_status(status: dict, instance: str) -> list[Mention]:
     lang = (status.get("language") or "und").split("-")[0].lower()
     created_at = datetime.fromisoformat(status["created_at"])
     url = status.get("url") or status["uri"]
-    return [Mention("mastodon", author, key, display, lang, created_at, url, text)
+    sensitive = bool(status.get("sensitive"))
+    media = "" if sensitive else next(
+        (a.get("preview_url") or "" for a in status.get("media_attachments") or []
+         if a.get("type") in ("image", "gifv", "video")), "")
+    return [Mention("mastodon", author, key, display, lang, created_at, url, text, media, sensitive)
             for key, display in topics.extract(text, [t["name"] for t in status["tags"]])]
 
 

@@ -52,3 +52,28 @@ def test_samples_dedupe_by_url():
     s.add_samples([m, m, other])
     assert len(s.samples_for("tag")) == 1
     assert len(s.samples_for("other")) == 1
+
+
+def test_database_from_before_media_and_sensitivity_is_upgraded(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.executescript(
+        "CREATE TABLE counts(bucket TEXT NOT NULL, network TEXT NOT NULL, topic TEXT NOT NULL,"
+        " display TEXT NOT NULL, lang TEXT NOT NULL, authors INTEGER NOT NULL,"
+        " PRIMARY KEY(bucket, network, topic));"
+        "CREATE TABLE samples(url TEXT NOT NULL, topic TEXT NOT NULL, network TEXT NOT NULL,"
+        " author TEXT NOT NULL, lang TEXT NOT NULL, text TEXT NOT NULL,"
+        " created_at TEXT NOT NULL, text_en TEXT, PRIMARY KEY(url, topic));"
+        "INSERT INTO counts VALUES('2026-12-26T14:00:00Z','bluesky','tag','#Tag','en',9);")
+    old.commit()
+    old.close()
+    s = Store(path)
+    b = config.bucket_start(T0)
+    s.upsert_count(b, "mastodon", "tag", "#Tag", "en", 4, 3)
+    (row,) = s.bucket_topics(b)
+    assert (row["authors"], row["sensitive"]) == (13, 3)
+    s.add_samples([Mention("bluesky", "a", "tag", "#Tag", "en", T0, "https://p.example/1",
+                           "text", "https://img.example/1.jpg")])
+    assert s.samples_for("tag")[0]["media"] == "https://img.example/1.jpg"
+    Store(path)  # opening it again changes nothing

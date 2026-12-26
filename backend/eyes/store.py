@@ -10,6 +10,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS counts(
   bucket TEXT NOT NULL, network TEXT NOT NULL, topic TEXT NOT NULL,
   display TEXT NOT NULL, lang TEXT NOT NULL, authors INTEGER NOT NULL,
+  sensitive INTEGER NOT NULL DEFAULT 0,  -- authors who marked their post as sensitive
   PRIMARY KEY(bucket, network, topic));
 CREATE INDEX IF NOT EXISTS counts_topic ON counts(topic, bucket);
 
@@ -23,7 +24,7 @@ CREATE TABLE IF NOT EXISTS observed(
 CREATE TABLE IF NOT EXISTS samples(
   url TEXT NOT NULL, topic TEXT NOT NULL, network TEXT NOT NULL,
   author TEXT NOT NULL, lang TEXT NOT NULL, text TEXT NOT NULL,
-  created_at TEXT NOT NULL, text_en TEXT, PRIMARY KEY(url, topic));
+  created_at TEXT NOT NULL, text_en TEXT, media TEXT, PRIMARY KEY(url, topic));
 CREATE INDEX IF NOT EXISTS samples_topic ON samples(topic, created_at);
 
 CREATE TABLE IF NOT EXISTS coverage_checks(
@@ -43,6 +44,9 @@ CREATE TABLE IF NOT EXISTS gaps(
 CREATE INDEX IF NOT EXISTS gaps_topic ON gaps(topic, flagged_at);
 """
 
+# Columns added after the first release, for databases created before them.
+ADDED_COLUMNS = (("counts", "sensitive", "INTEGER NOT NULL DEFAULT 0"), ("samples", "media", "TEXT"))
+
 GAP_UPDATABLE = {
     "state", "updated_at", "spike_ended_at", "robust_z", "authors", "networks",
     "publishers", "covered_at", "lag_hours", "topic_class", "summary",
@@ -59,18 +63,22 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        for table, column, kind in ADDED_COLUMNS:
+            if column not in {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
     # ---- written by ingestion -------------------------------------------------
 
     def upsert_count(self, bucket: str, network: str, topic: str, display: str,
-                     lang: str, authors: int) -> None:
+                     lang: str, authors: int, sensitive: int = 0) -> None:
         """Record distinct authors for a topic in a bucket. Safe to call repeatedly
         as the bucket fills: the stored value only ever grows."""
         self.db.execute(
-            "INSERT INTO counts VALUES(?,?,?,?,?,?) "
+            "INSERT INTO counts VALUES(?,?,?,?,?,?,?) "
             "ON CONFLICT(bucket, network, topic) DO UPDATE SET "
-            "authors = max(authors, excluded.authors)",
-            (bucket, network, topic, display, lang, authors))
+            "authors = max(authors, excluded.authors), "
+            "sensitive = max(sensitive, excluded.sensitive)",
+            (bucket, network, topic, display, lang, authors, sensitive))
 
     def mark_observed(self, bucket: str, network: str, seconds: int, posts: int) -> None:
         """Record how long ingestion ran in a bucket and how many posts it read."""
@@ -82,10 +90,10 @@ class Store:
 
     def add_samples(self, mentions: list[Mention]) -> None:
         self.db.executemany(
-            "INSERT OR IGNORE INTO samples(url, topic, network, author, lang, text, created_at) "
-            "VALUES(?,?,?,?,?,?,?)",
-            [(m.url, m.topic, m.network, m.author, m.lang, m.text, iso(m.created_at))
-             for m in mentions])
+            "INSERT OR IGNORE INTO samples(url, topic, network, author, lang, text, "
+            "created_at, media) VALUES(?,?,?,?,?,?,?,?)",
+            [(m.url, m.topic, m.network, m.author, m.lang, m.text, iso(m.created_at),
+              m.media or None) for m in mentions])
 
     def prune_samples(self, before: datetime) -> None:
         """Drop samples older than `before` unless their topic has a gap."""
@@ -122,12 +130,13 @@ class Store:
             "FROM observed GROUP BY network", (since_bucket,)).fetchall()
 
     def bucket_topics(self, bucket: str) -> list[sqlite3.Row]:
-        """Per topic in one bucket: display, lang, total authors and a JSON object
-        of authors by network. Most active first. min(display) prefers the spelling
+        """Per topic in one bucket: display, lang, total authors, how many of them marked
+        their post as sensitive, and a JSON object of authors by network. Most active first. min(display) prefers the spelling
         with capitals, which coverage needs to split a tag into words."""
         return self.db.execute(
             "SELECT topic, min(display) AS display, max(lang) AS lang, "
-            "sum(authors) AS authors, json_group_object(network, authors) AS by_network "
+            "sum(authors) AS authors, sum(sensitive) AS sensitive, "
+            "json_group_object(network, authors) AS by_network "
             "FROM counts WHERE bucket = ? GROUP BY topic ORDER BY authors DESC",
             (bucket,)).fetchall()
 

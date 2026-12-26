@@ -98,3 +98,29 @@ def test_run_reconnects_with_cursor_and_stops(monkeypatch):
     assert "cursor" not in paths[0]
     cursor = int(paths[1].split("cursor=")[1])
     assert abs(cursor - witnessed.timestamp() * 1e6) < 2
+
+
+def image(link="bafyimage"):
+    return {"$type": "app.bsky.embed.images",
+            "images": [{"alt": "", "image": {"$type": "blob", "ref": {"$link": link}}}]}
+
+
+@pytest.mark.parametrize("embed, media", [
+    (image(), "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc/bafyimage@jpeg"),
+    ({"$type": "app.bsky.embed.recordWithMedia", "media": image("bafyquoted"), "record": {}},
+     "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc/bafyquoted@jpeg"),
+    ({"$type": "app.bsky.embed.video", "video": {"ref": {"$link": "bafyvideo"}}},
+     "https://video.bsky.app/watch/did:plc:abc/bafyvideo/thumbnail.jpg"),
+    ({"$type": "app.bsky.embed.external", "external": {"uri": "https://a.example"}}, ""),
+    ({"$type": "app.bsky.embed.images", "images": []}, ""),
+    (None, ""),
+])
+def test_media_is_the_preview_of_the_first_attachment(embed, media):
+    (m, *_) = mentions_from_event(changed({"embed": embed}))
+    assert (m.media, m.sensitive) == (media, False)
+
+
+def test_self_labelled_post_is_sensitive_and_carries_no_media():
+    labels = {"$type": "com.atproto.label.defs#selfLabels", "values": [{"val": "porn"}]}
+    (m, *_) = mentions_from_event(changed({"embed": image(), "labels": labels}))
+    assert (m.media, m.sensitive) == ("", True)

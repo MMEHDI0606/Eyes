@@ -10,9 +10,11 @@ from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import baseline, config, gaps, ingest_bluesky, ingest_mastodon
-from .api_models import (ArticleOut, CoverageOut, GapDetail, GapList, GapSummary,
-                         IngestionStatus, Method, Parameter, Sample, SeriesPoint, Source)
+from . import (baseline, config, coverage, events as event_sources, gaps, ingest_bluesky,
+               ingest_mastodon, live)
+from .api_models import (ArticleOut, CoverageOut, Events, GapDetail, GapList, GapSummary,
+                         Headline, IngestionStatus, LiveFeed, Method, Parameter, Sample,
+                         SeriesPoint, Source, Wire)
 from .counter import Counter
 from .models import LAG, NETWORKS, OPEN_GAP
 from .store import Store, iso
@@ -21,6 +23,9 @@ log = logging.getLogger("eyes.app")
 
 FLUSH_SECONDS = 30
 EVALUATE_SECONDS = min(300, config.WINDOW_SECONDS)
+LIVE_SECONDS = 60
+EVENTS_SECONDS = 600
+WIRE_HEADLINES = 300
 SERIES_BUCKETS = 72
 COVERAGE_SHOWN = 10
 
@@ -54,9 +59,37 @@ async def lifespan(app: FastAPI):
         if changed:
             log.info("gaps created or changed: %s", changed)
 
+    feed = live.Feed()
+
+    async def refresh_live():
+        # Shown before the news checks, which can take minutes, and again after them.
+        app.state.live = feed.snapshot(store, datetime.now(timezone.utc))
+        await feed.work(store, datetime.now(timezone.utc))
+        app.state.live = feed.snapshot(store, datetime.now(timezone.utc))
+
+    async def refresh_wire():
+        now = datetime.now(timezone.utc)
+        try:
+            answered, found = await coverage.headlines(now)
+        except coverage.Unreachable as e:
+            log.warning("news wire not refreshed: %s", e)
+            return
+        app.state.wire = Wire(
+            fetched_at=iso(now), feeds_answered=answered, feeds_total=len(coverage.FEEDS),
+            headlines=[Headline(title=item.title, url=item.url, publisher=feed["name"],
+                                lang=feed["lang"], published_at=iso(item.published))
+                       for feed, item in found[:WIRE_HEADLINES]])
+
+    async def refresh_events():
+        app.state.events = await event_sources.refresh(
+            getattr(app.state, "events", None), datetime.now(timezone.utc))
+
     tasks = [asyncio.create_task(t) for t in (
         ingest_bluesky.run(counter, stop), ingest_mastodon.run(counter, stop),
-        _every(FLUSH_SECONDS, stop, flush), _every(EVALUATE_SECONDS, stop, evaluate))]
+        _every(FLUSH_SECONDS, stop, flush), _every(EVALUATE_SECONDS, stop, evaluate),
+        _every(LIVE_SECONDS, stop, refresh_live),
+        _every(coverage.FEED_CACHE_SECONDS, stop, refresh_wire),
+        _every(EVENTS_SECONDS, stop, refresh_events))]
     yield
     stop.set()
     await asyncio.wait(tasks, timeout=10)
@@ -137,6 +170,29 @@ async def archive() -> Response:
         "Content-Disposition": 'attachment; filename="eyes-gaps.csv"'})
 
 
+# The live endpoints serve snapshots that background tasks keep on app.state.
+
+@app.get("/api/live")
+async def live_feed() -> LiveFeed:
+    return getattr(app.state, "live", None) or LiveFeed(
+        generated_at=None, window_started_at=None, baseline_windows=0,
+        baseline_needed=config.LIVE_MIN_BASELINE_WINDOWS, items=[])
+
+
+@app.get("/api/wire")
+async def wire(limit: int = 100) -> Wire:
+    snapshot = getattr(app.state, "wire", None) or Wire(
+        fetched_at=None, feeds_answered=0, feeds_total=0, headlines=[])
+    return snapshot.model_copy(update={"headlines": snapshot.headlines[:limit]})
+
+
+@app.get("/api/events")
+async def events(kind: str | None = None, limit: int = 200) -> Events:
+    snapshot = getattr(app.state, "events", None) or Events(sources=[], events=[])
+    chosen = [e for e in snapshot.events if kind in (None, e.kind)]
+    return snapshot.model_copy(update={"events": chosen[:limit]})
+
+
 @app.get("/api/method")
 async def method() -> Method:
     c = config
@@ -164,6 +220,16 @@ async def method() -> Method:
                               "counts as not covered."),
             Parameter(name="coverage_lookback_hours", value=c.COVERAGE_LOOKBACK_HOURS,
                       meaning="How far back the news baselines are searched."),
+            Parameter(name="live_min_authors", value=c.LIVE_MIN_AUTHORS,
+                      meaning="Distinct authors a topic needs to appear on the live feed."),
+            Parameter(name="live_min_ratio", value=c.LIVE_MIN_RATIO,
+                      meaning="On the live feed a topic must also reach this many times "
+                              "its median."),
+            Parameter(name="live_min_baseline_windows", value=c.LIVE_MIN_BASELINE_WINDOWS,
+                      meaning="Observed windows required before the live feed shows anything."),
+            Parameter(name="sensitive_share", value=c.SENSITIVE_SHARE,
+                      meaning="A topic is left out when this share of its authors marked "
+                              "their own posts as sensitive."),
         ],
         sources=[
             Source(name="Bluesky Jetstream", role="social",
@@ -180,5 +246,10 @@ async def method() -> Method:
             Source(name="Publisher RSS feeds", role="coverage",
                    url="https://github.com/koala73/worldmonitor",
                    note="Feeds from wire services and national outlets; the list is derived "
-                        "from the World Monitor catalog (AGPL-3.0)."),
+                        "from the World Monitor catalog (AGPL-3.0). Their newest headlines "
+                        "are also shown as the news wire."),
+            *(Source(name=s.name, role="events", url=s.url,
+                     note="Shown in the world events panel as the source reports them. "
+                          "Not used in scoring.")
+              for s in event_sources.SOURCES),
         ])

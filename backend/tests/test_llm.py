@@ -71,3 +71,62 @@ def test_summarize(model):
 def test_failed_call_returns_none(model):
     model["status"] = 500
     assert asyncio.run(llm.classify("#Tag", ["a"])) is None
+
+
+def open_ai(state):
+    def handle(request):
+        state["requests"].append(request)
+        if state["fail"] in str(request.url):
+            return httpx.Response(429)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"role": "assistant", "content": "sport"}}]})
+    return handle
+
+
+@pytest.fixture
+def providers(monkeypatch):
+    """Gemini, an own server and Workers AI all configured; state['fail'] names a host."""
+    state = {"requests": [], "fail": "nothing"}
+    monkeypatch.setenv("GEMINI_API_KEY", "gemini-test-key")
+    monkeypatch.setenv("EYES_LLM_URL", "http://vm.example:11434/v1/")
+    monkeypatch.setenv("EYES_LLM_MODEL", "gemma3:4b-it-q4_K_M")
+    monkeypatch.delenv("EYES_LLM_KEY", raising=False)
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "acct")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
+    monkeypatch.setattr(llm, "_transport", httpx.MockTransport(open_ai(state)))
+    monkeypatch.setattr(llm, "_used", ["", 0])
+    return state
+
+
+def test_gemini_is_asked_first_through_its_openai_endpoint(providers):
+    assert asyncio.run(llm.classify("#Tag", ["a"])) == "sport"
+    (request,) = providers["requests"]
+    assert str(request.url) == llm.GEMINI_URL
+    assert request.headers["authorization"] == "Bearer gemini-test-key"
+    body = json.loads(request.content)
+    assert body["model"] == "gemini-3.5-flash-lite" and body["max_tokens"] == 1024
+    assert "temperature" not in body
+
+
+def test_own_server_answers_when_gemini_refuses(providers):
+    providers["fail"] = "googleapis"
+    assert asyncio.run(llm.classify("#Tag", ["a"])) == "sport"
+    _, request = providers["requests"]
+    assert str(request.url) == "http://vm.example:11434/v1/chat/completions"
+    assert "authorization" not in request.headers
+    assert json.loads(request.content)["model"] == "gemma3:4b-it-q4_K_M"
+
+
+def test_daily_budget_stops_requests(providers, monkeypatch):
+    monkeypatch.setattr(llm, "DAILY_CALLS", 2)
+    for _ in range(4):
+        asyncio.run(llm.classify("#Tag", ["a"]))
+    assert len(providers["requests"]) == 2
+
+
+def test_brief_sends_the_topics_as_data(providers):
+    topics = [{"hashtag": "#Tag", "authors": 40, "news": "not_covered", "posts": ["a"]}]
+    assert asyncio.run(llm.brief(topics)) == "sport"
+    system, user = json.loads(providers["requests"][0].content)["messages"]
+    assert "why coverage is missing" in system["content"]
+    assert json.loads(user["content"][len("<data>"):-len("</data>")]) == {"topics": topics}

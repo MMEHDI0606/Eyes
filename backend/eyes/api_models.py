@@ -4,6 +4,9 @@ GET /api/gaps?state=open_gap|lag&limit=N   -> GapList
 GET /api/gaps/{id}                          -> GapDetail
 GET /api/archive.csv                        -> every gap as CSV (GapSummary columns)
 GET /api/method                             -> Method
+GET /api/live                               -> LiveFeed
+GET /api/wire?limit=N                       -> Wire
+GET /api/events?kind=K&limit=N              -> Events
 """
 from pydantic import BaseModel
 
@@ -54,6 +57,7 @@ class Sample(BaseModel):
     text: str
     text_en: str | None           # English translation when one exists
     created_at: str
+    media: str | None = None      # preview image of the post's first attachment
 
 
 class ArticleOut(BaseModel):
@@ -90,7 +94,7 @@ class Parameter(BaseModel):
 
 class Source(BaseModel):
     name: str
-    role: str                     # "social" | "coverage"
+    role: str                     # "social" | "coverage" | "events"
     url: str
     note: str
 
@@ -98,3 +102,75 @@ class Source(BaseModel):
 class Method(BaseModel):
     parameters: list[Parameter]
     sources: list[Source]
+
+
+# ---- live dashboard ---------------------------------------------------------------
+
+class LiveItem(BaseModel):
+    """A topic rising in the window that is still filling."""
+    topic: str
+    display: str
+    lang: str
+    window_started_at: str        # the window counted: the one still filling, or the one before
+    authors: int                  # distinct authors in that window so far
+    networks: dict[str, int]
+    baseline_median: float        # authors per full window, over the observed history
+    robust_z: float
+    news: str                     # "pending" | "not_covered" | "covered"
+    publishers: int | None        # distinct publishers found; null while pending
+    checked_at: str | None        # newest news check
+    gap_id: int | None            # the recorded coverage gap for this topic, if any
+    topic_class: str | None       # "public_affairs" | "sport" | ... ; null if unclassified
+    summary: str | None           # one-line model summary; null if no model is configured
+    posts: list[Sample]           # unverified posts, newest first
+
+
+class LiveFeed(BaseModel):
+    generated_at: str | None      # null until the first pass has run
+    window_started_at: str | None
+    baseline_windows: int         # observed windows available as history
+    baseline_needed: int          # windows needed before anything can be called rising
+    brief: str | None = None      # model-written sentences about what is rising now
+    items: list[LiveItem]         # not covered first, then pending, then covered
+
+
+class Headline(BaseModel):
+    title: str
+    url: str
+    publisher: str
+    lang: str
+    published_at: str
+
+
+class Wire(BaseModel):
+    fetched_at: str | None        # null until the feeds have been read once
+    feeds_answered: int
+    feeds_total: int
+    headlines: list[Headline]     # newest first
+
+
+class Event(BaseModel):
+    id: str                       # unique across sources, e.g. "usgs:us7000abcd"
+    source: str                   # EventSource.source
+    kind: str                     # "earthquake" | "disaster" | "outbreak" | "internet_outage"
+    title: str
+    url: str                      # the source's own page for the event
+    time: str                     # UTC ISO; when it happened or was published
+    place: str | None
+    lat: float | None
+    lon: float | None
+    severity: str | None          # as the source states it, e.g. "M 5.5", "Orange alert"
+
+
+class EventSource(BaseModel):
+    source: str                   # "usgs" | "gdacs" | "eonet" | "who" | "ioda"
+    name: str
+    url: str
+    ok: bool                      # false when the newest fetch failed; older events are kept
+    fetched_at: str | None        # newest successful fetch
+    count: int
+
+
+class Events(BaseModel):
+    sources: list[EventSource]
+    events: list[Event]           # newest first
