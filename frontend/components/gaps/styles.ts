@@ -1,20 +1,30 @@
-import { StyleSheet } from 'react-native';
+import { StyleSheet, type TextStyle } from 'react-native';
 
 import { color, Fonts, Layout } from '@/constants/theme';
 
 const font = Fonts?.sans;
+
+export const wrap = { overflowWrap: 'anywhere' } as TextStyle;
 
 export const styles = StyleSheet.create({
   h1: { color: color.text, fontFamily: font, fontSize: 32, lineHeight: 40, fontWeight: '600' },
   h2: { color: color.text, fontFamily: font, fontSize: 22, lineHeight: 28, fontWeight: '600' },
   h3: { color: color.text, fontFamily: font, fontSize: 18, lineHeight: 24, fontWeight: '600' },
   body: { color: color.secondary, fontFamily: font, fontSize: 16, lineHeight: 24 },
+  dense: { color: color.secondary, fontFamily: font, fontSize: 14, lineHeight: 20 },
   small: { color: color.tertiary, fontFamily: font, fontSize: 14, lineHeight: 20 },
   link: {
     color: color.link,
     fontFamily: font,
     fontSize: 16,
     lineHeight: 24,
+    textDecorationLine: 'underline',
+  },
+  denseLink: {
+    color: color.link,
+    fontFamily: font,
+    fontSize: 14,
+    lineHeight: 20,
     textDecorationLine: 'underline',
   },
   tag: {

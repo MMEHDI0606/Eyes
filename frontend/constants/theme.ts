@@ -7,6 +7,10 @@ export const color = {
   tertiary: 'rgba(255, 255, 255, 0.6)',
   link: '#00D9FF',
   line: 'rgba(255, 255, 255, 0.2)',
+  panel: '#0B0E11',
+  ok: '#5BE49B',
+  attention: '#FFB454',
+  problem: '#FF8A80',
 };
 
 export const Layout = {

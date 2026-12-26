@@ -15,6 +15,7 @@ const LIMITS = [
   'The news baseline can miss coverage that exists.',
   'A hashtag that is not in Latin script is searched in the news by its English name. Where none is found, as with most slogans, it cannot be checked and is not flagged.',
   'The posts shown are unverified.',
+  'A topic is left out when a set share of its authors marked their own posts as sensitive; the share is listed under the parameters below. Posts that are not marked can still contain images you would not choose to see.',
 ];
 
 export default function MethodScreen() {
@@ -42,6 +43,18 @@ export default function MethodScreen() {
         <Text style={[styles.body, column]}>
           When enough publishers cover a flagged topic, its state changes from open coverage gap to lag.
           The lag is the time from the flag to the article that took coverage past that number.
+        </Text>
+      </View>
+      <View style={styles.stack}>
+        <Text role="heading" aria-level={2} style={styles.h2}>
+          Live feed
+        </Text>
+        <Text style={[styles.body, column]}>
+          The live feed shows a topic while its counting window is still filling. Its distinct authors so
+          far are compared with the topic’s usual full window, so a topic appears here before it can be
+          recorded as a coverage gap. A topic on the live feed is rising; it is not yet a coverage gap.
+          The news wire and world events panels show what publishers and public agencies are reporting, as
+          they report it. They are not used in scoring.
         </Text>
       </View>
       <View style={styles.stack}>

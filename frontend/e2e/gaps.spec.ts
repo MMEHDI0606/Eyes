@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { API, ARABIC, ENDED, fact, LAG, RUNNING } from './fixtures';
 
 test('1. Gaps page lists open gaps first, then lags, with the figures for each', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/gaps');
   const links = page.getByRole('main').getByRole('link');
   await expect(links).toHaveText([RUNNING, ARABIC, ENDED, LAG]);
 
@@ -29,7 +29,7 @@ test('1. Gaps page lists open gaps first, then lags, with the figures for each',
 });
 
 test('2. Gaps page shows data collection per network', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/gaps');
   const { ingestion } = await (await page.request.get(`${API}/api/gaps`)).json();
   expect(ingestion).toHaveLength(2);
   for (const { network, last_bucket, observed_fraction } of ingestion) {

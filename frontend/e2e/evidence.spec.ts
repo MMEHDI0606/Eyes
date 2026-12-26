@@ -9,7 +9,7 @@ const check = (page: Page, source: string) =>
 
 test('3. Clicking a gap opens its evidence page at a permanent address', async ({ page }) => {
   const url = await gapUrl(page, RUNNING);
-  await page.goto('/');
+  await page.goto('/gaps');
   await page.getByRole('link', { name: RUNNING, exact: true }).click();
   await expect(page).toHaveURL(url);
   await expect(page.getByRole('heading', { level: 1, name: RUNNING })).toBeVisible();
@@ -90,6 +90,8 @@ test('5. Sample posts are labelled unverified and link to the original', async (
   await page.goto(await gapUrl(page, RUNNING));
   const posts = page.getByRole('article');
   await expect(posts).toHaveCount(2);
+  await expect(posts.nth(0).getByRole('img', { name: 'Image attached to the post' })).toBeVisible();
+  await expect(posts.nth(1).getByRole('img')).toHaveCount(0);
   for (const [i, network, author] of [
     [0, 'Bluesky', 'rowan.example.org'],
     [1, 'Mastodon', 'wren@example.org'],

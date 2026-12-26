@@ -3,10 +3,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { API, gapUrl, LAG, RUNNING } from './fixtures';
 
 const BANNED =
-  /suppression|suppressed|censorship|censored|intelligence|sovereign|terminal|oracle|signal|\btrue\b|(?<!un)verified/i;
+  /suppression|suppressed|censor|hidden|buried|blackout|cover-up|truth|\bfake\b|intelligence|sovereign|terminal|oracle|signal|\btrue\b|(?<!un)verified/i;
 
 const PAGES: [name: string, url: (page: Page) => Promise<string>][] = [
-  ['Gaps', async () => '/'],
+  ['Live', async () => '/'],
+  ['Gaps', async () => '/gaps'],
   ['Evidence', (page) => gapUrl(page, RUNNING)],
   ['Archive', async () => '/archive'],
   ['Method', async () => '/method'],
@@ -45,12 +46,20 @@ for (const [name, url] of PAGES) {
     const address = await url(page);
     await page.route(`${API}/**`, (route) => route.abort());
     await page.goto(address);
-    const alert = page.getByRole('alert');
-    await expect(alert).toContainText('The Eyes API could not be reached');
-    await expect(alert).toContainText(`URL tried: ${API}/api/`);
+    const alerts = page.getByRole('alert');
+    await expect(alerts).toHaveCount(name === 'Live' ? 5 : 1);
+    for (const alert of await alerts.all()) {
+      await expect(alert).toContainText('The Eyes API could not be reached');
+      await expect(alert).toContainText(`URL tried: ${API}/api/`);
+    }
     await page.unroute(`${API}/**`);
-    await alert.getByRole('button', { name: 'Try again' }).click();
-    await expect(alert).toHaveCount(0);
+    // The last panel is Sources, whose retry covers every endpoint except the rising feed.
+    await alerts.last().getByRole('button', { name: 'Try again' }).click();
+    if (name === 'Live') {
+      await expect(alerts).toHaveCount(1);
+      await alerts.getByRole('button', { name: 'Try again' }).click();
+    }
+    await expect(alerts).toHaveCount(0);
     await expect(page.getByText('Loading…')).toHaveCount(0);
   });
 
