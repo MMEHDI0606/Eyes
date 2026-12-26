@@ -152,3 +152,15 @@ def test_flush_prunes_counts_older_than_the_baseline(store, monkeypatch):
         store.upsert_count(bucket, "bluesky", "tag", "#tag", "en", 5)
     Counter(store).flush(T0)
     assert [r[0] for r in rows(store, "counts")] == [kept]
+
+
+def test_samples_come_from_every_network_of_an_active_topic(store):
+    c = Counter(store)
+    for i in range(4):
+        c.add(mention(str(i), network="mastodon"))
+    c.flush(T0)
+    assert rows(store, "samples") == []
+    for i in range(8):
+        c.add(mention(str(i)))
+    c.flush(T0)
+    assert sorted({s["network"] for s in store.samples_for("tag")}) == ["bluesky", "mastodon"]

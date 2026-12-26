@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from . import config
-from .models import Mention
+from .models import NETWORKS, Mention
 from .store import Store
 
 MAX_GAP_SECONDS = 30  # silence longer than this is time the network was not observed
@@ -47,8 +47,8 @@ class Counter:
         self._changed.add(key)
         if topic.lang == "und":
             topic.lang = mention.lang
-        # Start just below the threshold so quiet topics, nearly all of them, hold no text.
-        if (len(topic.authors) > config.SAMPLE_MIN_AUTHORS - SAMPLES_PER_BUCKET
+        # Quieter topics, nearly all of them, hold no text.
+        if (len(topic.authors) >= config.MIN_AUTHORS_PER_NETWORK
                 and len(topic.samples) < SAMPLES_PER_BUCKET):
             topic.samples.append(mention)
 
@@ -83,11 +83,16 @@ class Counter:
         for key in written:
             topic = self._topics[key]
             authors = len(topic.authors)
-            if authors < config.MIN_STORED_AUTHORS:
-                continue
-            self.store.upsert_count(*key, topic.display, topic.lang, authors)
-            if authors >= config.SAMPLE_MIN_AUTHORS:
-                self.store.add_samples(topic.samples)
+            if authors >= config.MIN_STORED_AUTHORS:
+                self.store.upsert_count(*key, topic.display, topic.lang, authors)
+            # Samples from every network once the topic is active on them together, so
+            # a small network is shown beside a large one.
+            bucket, _, name = key
+            everywhere = [self._topics[k] for n in NETWORKS
+                          if (k := (bucket, n, name)) in self._topics]
+            if sum(len(t.authors) for t in everywhere) >= config.SAMPLE_MIN_AUTHORS:
+                for t in everywhere:
+                    self.store.add_samples(t.samples)
         for (bucket, network), (seconds, posts) in self._observed.items():
             if bucket <= current:
                 self.store.mark_observed(bucket, network, round(seconds), posts)

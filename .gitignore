@@ -6,6 +6,7 @@ venv/
 *.db
 *.db-shm
 *.db-wal
+*.log
 .env
 .pytest_cache/
 

@@ -171,7 +171,8 @@ async def method() -> Method:
                    note="Public stream of all Bluesky posts. Posts only; reposts are not counted."),
             Source(name="Mastodon", role="social",
                    url="https://docs.joinmastodon.org/methods/timelines/",
-                   note="Public hashtag timelines polled on several large instances."),
+                   note="Public timelines polled on six instances. This is a sample of "
+                        "Mastodon, not all of it."),
             Source(name="GDELT DOC 2.0", role="coverage",
                    url="https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/",
                    note="Global online news index, searched for each flagged topic. "
