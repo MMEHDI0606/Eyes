@@ -34,9 +34,9 @@ def store():
     return Store(":memory:")
 
 
-def mention(author="a", network="bluesky", at=T0, topic="tag", lang="en", url=None):
+def mention(author="a", network="bluesky", at=T0, topic="tag", lang="en", url=None, **more):
     return Mention(network, author, topic, f"#{topic}", lang, at,
-                   url or f"https://p.example/{network}/{author}", "text")
+                   url or f"https://p.example/{network}/{author}", "text", **more)
 
 
 def rows(store, table):
@@ -50,8 +50,8 @@ def test_distinct_authors_per_network(store):
         c.add(m)
     c.flush(T0)
     b = config.bucket_start(T0)
-    assert rows(store, "counts") == [(b, "bluesky", "tag", "#tag", "en", 2),
-                                     (b, "mastodon", "tag", "#tag", "en", 1)]
+    assert rows(store, "counts") == [(b, "bluesky", "tag", "#tag", "en", 2, 0),
+                                     (b, "mastodon", "tag", "#tag", "en", 1, 0)]
 
 
 def test_bad_clocks_ignored(store):
@@ -83,7 +83,7 @@ def test_flush_is_idempotent_and_picks_up_new_authors(store):
     assert [rows(store, t) for t in ("counts", "observed", "samples")] == before
     c.add(mention("new"))
     c.flush(T0)
-    assert rows(store, "counts")[0][-1] == 13
+    assert rows(store, "counts")[0][5] == 13
 
 
 def test_observed_seconds_skip_long_gaps(store):
@@ -142,7 +142,7 @@ def test_counts_below_the_storage_floor_are_not_written(store, monkeypatch):
     assert rows(store, "counts") == []
     c.add(mention("c"))
     c.flush(T0)
-    assert rows(store, "counts")[0][-1] == 3
+    assert rows(store, "counts")[0][5] == 3
 
 
 def test_flush_prunes_counts_older_than_the_baseline(store, monkeypatch):
@@ -164,3 +164,13 @@ def test_samples_come_from_every_network_of_an_active_topic(store):
         c.add(mention(str(i)))
     c.flush(T0)
     assert sorted({s["network"] for s in store.samples_for("tag")}) == ["bluesky", "mastodon"]
+
+
+def test_sensitive_posts_are_counted_but_never_kept(store):
+    c = Counter(store)
+    for i in range(12):
+        c.add(mention(str(i), sensitive=i % 3 == 0))
+    c.flush(T0)
+    (row,) = store.bucket_topics(config.bucket_start(T0))
+    assert (row["authors"], row["sensitive"]) == (12, 4)
+    assert {s["author"] for s in store.samples_for("tag")}.isdisjoint({"0", "3", "6", "9"})

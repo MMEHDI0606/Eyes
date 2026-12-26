@@ -32,6 +32,19 @@ MIN_AUTHORS = _int("MIN_AUTHORS", 30)  # distinct authors per bucket, summed ove
 NETWORKS_REQUIRED = _int("NETWORKS_REQUIRED", 2)
 MIN_AUTHORS_PER_NETWORK = _int("MIN_AUTHORS_PER_NETWORK", 3)  # to count a network as present
 
+# Live feed: a topic is shown as rising while its window is still filling. Its count so
+# far is tested against full windows, so the test can only be late, never early.
+LIVE_MIN_AUTHORS = _int("LIVE_MIN_AUTHORS", 15)
+LIVE_MIN_BASELINE_WINDOWS = _int("LIVE_MIN_BASELINE_WINDOWS", 3)
+# With a short history the spread of a busy topic is small, and a rise of a few percent
+# would pass the spike test. Rising also means this many times the topic's median.
+LIVE_MIN_RATIO = _float("LIVE_MIN_RATIO", 2.0)
+
+# A topic is neither shown nor flagged when at least this share of its authors marked
+# their own posts as sensitive. Measured on one hour of live data: adult tags had 39% to
+# 49% of authors marking their posts, and no other tag with 15 or more authors passed 26%.
+SENSITIVE_SHARE = _float("SENSITIVE_SHARE", 0.3)
+
 # Coverage rule.
 COVERAGE_FLOOR = _int("COVERAGE_FLOOR", 2)  # distinct publishers at or below this = not covered
 COVERAGE_LOOKBACK_HOURS = _int("COVERAGE_LOOKBACK_HOURS", 24)

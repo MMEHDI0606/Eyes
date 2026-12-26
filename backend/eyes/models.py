@@ -22,6 +22,8 @@ class Mention:
     created_at: datetime  # UTC, timezone-aware
     url: str              # public link to the post
     text: str             # plain post text
+    media: str = ""       # preview image of the first attachment, "" if none
+    sensitive: bool = False  # the author marked the post as sensitive
 
 
 @dataclass

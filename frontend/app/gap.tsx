@@ -1,18 +1,17 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useSyncExternalStore } from 'react';
-import { Text, View, type TextStyle } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { ExternalLink } from '@/components/external-link';
 import { Facts } from '@/components/gaps/Facts';
 import { Page } from '@/components/gaps/Page';
 import { Pending } from '@/components/gaps/Pending';
-import { styles } from '@/components/gaps/styles';
+import { Post } from '@/components/gaps/Post';
+import { styles, wrap } from '@/components/gaps/styles';
 import { VolumeChart } from '@/components/gaps/VolumeChart';
-import { useGap, type CoverageOut, type GapDetail, type Sample } from '@/lib/api';
+import { useGap, type CoverageOut, type GapDetail } from '@/lib/api';
 import {
-  direction,
   lagText,
-  networkName,
   networkSplit,
   plainName,
   stateName,
@@ -106,7 +105,7 @@ function Evidence({ detail }: { detail: GapDetail }) {
         </Text>
         {samples.length === 0 && <Text style={styles.body}>No sample posts are stored.</Text>}
         {samples.map((sample) => (
-          <Post key={sample.url} sample={sample} />
+          <Post key={sample.url} sample={sample} time={utc(sample.created_at)} />
         ))}
       </View>
     </>
@@ -159,34 +158,3 @@ function Check({ check }: { check: CoverageOut }) {
     </View>
   );
 }
-
-function Post({ sample }: { sample: Sample }) {
-  return (
-    <View role="article" style={styles.item}>
-      <Text style={styles.tag}>Unverified post</Text>
-      <Text style={[styles.small, wrap]}>
-        {networkName(sample.network)}, {sample.author}, {utc(sample.created_at)}
-      </Text>
-      <Text
-        {...{ lang: sample.lang || undefined, dir: direction(sample.lang) }}
-        style={[styles.body, wrap]}>
-        {sample.text}
-      </Text>
-      {sample.text_en && (
-        <View>
-          <Text style={styles.small}>English translation</Text>
-          <Text style={[styles.body, wrap]}>{sample.text_en}</Text>
-        </View>
-      )}
-      <ExternalLink
-        href={sample.url as `https://${string}`}
-        rel="noopener noreferrer"
-        aria-label={`Original post by ${sample.author}, opens in a new tab`}
-        style={[styles.link, { alignSelf: 'flex-start' }]}>
-        Original post
-      </ExternalLink>
-    </View>
-  );
-}
-
-const wrap = { overflowWrap: 'anywhere' } as TextStyle;

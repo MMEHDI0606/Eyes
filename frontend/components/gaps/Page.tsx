@@ -7,15 +7,16 @@ import { color, Layout } from '@/constants/theme';
 import { styles } from './styles';
 
 const NAV = [
-  { href: '/', label: 'Gaps' },
+  { href: '/', label: 'Live' },
+  { href: '/gaps', label: 'Gaps' },
   { href: '/archive', label: 'Archive' },
   { href: '/method', label: 'Method' },
 ] as const;
 
-export function Page({ title, children }: { title: string; children: ReactNode }) {
+export function Page({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   const pathname = usePathname();
   return (
-    <ScrollView style={local.scroll} contentContainerStyle={local.content}>
+    <ScrollView style={local.scroll} contentContainerStyle={[local.content, wide && local.wide]}>
       <Head>
         <title>{`${title} | Eyes`}</title>
       </Head>
@@ -58,6 +59,7 @@ const local = StyleSheet.create({
     paddingHorizontal: Layout.spacing.md,
     paddingBottom: Layout.spacing.xl,
   },
+  wide: { maxWidth: 1920 },
   header: {
     flexDirection: 'row',
     flexWrap: 'wrap',

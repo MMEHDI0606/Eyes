@@ -197,3 +197,10 @@ def test_checks_per_call_are_bounded_most_active_first(store):
     assert len(evaluate(store, NOW, check)) == gaps.MAX_CHECKS
     assert check.calls[0] == f"#t{gaps.MAX_CHECKS + 2}"
     assert "#tag" not in check.calls
+
+
+def test_topic_mostly_marked_sensitive_by_its_authors_is_not_flagged(store):
+    for b in config.previous_buckets(config.bucket_start(NOW), 2):
+        store.upsert_count(b, "bluesky", "tag", "#tag", "en", 40, 30)
+    check = Check()
+    assert asyncio.run(gaps.evaluate(store, NOW, check)) == [] and check.calls == []

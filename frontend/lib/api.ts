@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { useEffect, useState } from 'react';
 
 import { Config } from '@/constants/Config';
@@ -52,6 +53,7 @@ export interface Sample {
   text: string;
   text_en: string | null;
   created_at: string;
+  media: string | null;
 }
 
 export interface ArticleOut {
@@ -98,6 +100,78 @@ export interface Method {
   sources: Source[];
 }
 
+export type NewsState = 'pending' | 'not_covered' | 'covered';
+
+export interface LiveItem {
+  topic: string;
+  display: string;
+  lang: string;
+  /** The window `authors` was counted in: the feed's own, or the full one before it. */
+  window_started_at: string;
+  authors: number;
+  networks: Record<string, number>;
+  baseline_median: number;
+  robust_z: number;
+  news: NewsState;
+  publishers: number | null;
+  checked_at: string | null;
+  gap_id: number | null;
+  summary: string | null;
+  topic_class: string | null;
+  posts: Sample[];
+}
+
+export interface LiveFeed {
+  generated_at: string | null;
+  window_started_at: string | null;
+  baseline_windows: number;
+  baseline_needed: number;
+  brief: string | null;
+  items: LiveItem[];
+}
+
+export interface Headline {
+  title: string;
+  url: string;
+  publisher: string;
+  lang: string;
+  published_at: string;
+}
+
+export interface Wire {
+  fetched_at: string | null;
+  feeds_answered: number;
+  feeds_total: number;
+  headlines: Headline[];
+}
+
+export interface WorldEvent {
+  id: string;
+  source: string;
+  kind: string;
+  title: string;
+  url: string;
+  time: string;
+  place: string | null;
+  lat: number | null;
+  lon: number | null;
+  severity: string | null;
+}
+
+export interface EventSource {
+  source: string;
+  name: string;
+  url: string;
+  ok: boolean;
+  fetched_at: string | null;
+  count: number;
+}
+
+export interface Events {
+  sources: EventSource[];
+  events: WorldEvent[];
+}
+
 export const ARCHIVE_CSV_URL = `${Config.API_BASE_URL}/api/archive.csv`;
 
 export interface ApiError {
@@ -106,7 +180,7 @@ export interface ApiError {
   status: number | null;
 }
 
-interface ApiResult<T> {
+export interface ApiResult<T> {
   data?: T;
   error?: ApiError;
 }
@@ -122,31 +196,50 @@ async function getJson<T>(path: string): Promise<ApiResult<T>> {
   }
 }
 
-/** Loads a path and returns neither data nor error while loading. A null path loads nothing. */
-function useApi<T>(path: string | null): ApiResult<T> & { retry: () => void } {
+export type Loaded<T> = ApiResult<T> & { retry: () => void };
+
+/**
+ * Loads a path and returns neither data nor error while loading. A null path loads nothing.
+ * With refreshMs it loads again at that interval while the screen is in front: the router keeps
+ * earlier screens mounted. A refresh that fails returns its error along with the older data.
+ */
+function useApi<T>(path: string | null, refreshMs = 0): Loaded<T> {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<ApiResult<T> & { key: string }>();
   const key = `${attempt} ${path}`;
+  const active = useIsFocused() || refreshMs === 0;
 
   useEffect(() => {
-    if (path === null) return;
+    if (path === null || !active) return;
     let current = true;
-    getJson<T>(path).then((r) => {
-      if (current) setResult({ ...r, key });
-    });
+    const load = async () => {
+      const r = await getJson<T>(path);
+      if (current) setResult((old) => ({ data: old?.key === key ? old.data : undefined, ...r, key }));
+    };
+    load();
+    const timer = refreshMs > 0 ? setInterval(load, refreshMs) : undefined;
     return () => {
       current = false;
+      clearInterval(timer);
     };
-  }, [path, key]);
+  }, [path, key, active, refreshMs]);
 
   const loaded = result?.key === key ? result : undefined;
   return { data: loaded?.data, error: loaded?.error, retry: () => setAttempt((n) => n + 1) };
 }
 
-export const useGaps = (limit: number, state?: GapState) =>
-  useApi<GapList>(`/api/gaps?${state ? `state=${state}&` : ''}limit=${limit}`);
+export const useGaps = (limit: number, state?: GapState, refreshMs?: number) =>
+  useApi<GapList>(`/api/gaps?${state ? `state=${state}&` : ''}limit=${limit}`, refreshMs);
 
 export const useGap = (id: string | null) =>
   useApi<GapDetail>(id === null ? null : `/api/gaps/${encodeURIComponent(id)}`);
 
 export const useMethod = () => useApi<Method>('/api/method');
+
+export const useLive = (refreshMs: number) => useApi<LiveFeed>('/api/live', refreshMs);
+
+export const useWire = (limit: number, refreshMs: number) =>
+  useApi<Wire>(`/api/wire?limit=${limit}`, refreshMs);
+
+export const useEvents = (limit: number, refreshMs: number) =>
+  useApi<Events>(`/api/events?limit=${limit}`, refreshMs);

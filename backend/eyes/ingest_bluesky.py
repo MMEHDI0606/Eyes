@@ -27,6 +27,21 @@ def _is_new_post(event: dict) -> bool:
     return event.get("operation") == "create" and event.get("collection") == COLLECTION
 
 
+def _media(did: str, embed: dict) -> str:
+    """Preview image address of a post's first image or video, "" if it has none."""
+    try:
+        if embed["$type"] == "app.bsky.embed.recordWithMedia":
+            embed = embed["media"]
+        if embed["$type"] == "app.bsky.embed.images":
+            blob = embed["images"][0]["image"]["ref"]["$link"]
+            return f"https://cdn.bsky.app/img/feed_thumbnail/plain/{did}/{blob}@jpeg"
+        if embed["$type"] == "app.bsky.embed.video":
+            return f"https://video.bsky.app/watch/{did}/{embed['video']['ref']['$link']}/thumbnail.jpg"
+    except (KeyError, IndexError, TypeError):
+        pass
+    return ""
+
+
 def mentions_from_event(event: dict) -> list[Mention]:
     """Mentions in one Jetstream event (the frame's `payload`). Empty for anything that
     is not a new post, and for records that break the post schema, which nobody enforces."""
@@ -44,10 +59,13 @@ def mentions_from_event(event: dict) -> list[Mention]:
             return []
         lang = (record.get("langs") or ["und"])[0].split("-")[0].lower() or "und"
         created_at = _time(record["createdAt"])
+        # Self-labels: adult content, graphic media, or "do not show to logged-out users".
+        sensitive = bool((record.get("labels") or {}).get("values"))
     except (KeyError, TypeError, ValueError, AttributeError):
         return []
     url = f"https://bsky.app/profile/{did}/post/{event['rkey']}"
-    return [Mention("bluesky", did, key, display, lang, created_at, url, text)
+    media = "" if sensitive else _media(did, record.get("embed") or {})
+    return [Mention("bluesky", did, key, display, lang, created_at, url, text, media, sensitive)
             for key, display in found]
 
 

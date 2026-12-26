@@ -242,6 +242,20 @@ async def _feed_items() -> dict[str, list[Item]]:
         return items
 
 
+async def headlines(now: datetime) -> tuple[int, list[tuple[dict, Item]]]:
+    """(feeds that answered, their items as (feed, item), newest first). Items dated
+    after `now` are left out: some feeds publish with their clocks set ahead."""
+    feeds = {f["name"]: f for f in FEEDS}
+    by_outlet = await _feed_items()
+    newest: dict[str, tuple[dict, Item]] = {}
+    for outlet, items in by_outlet.items():
+        for item in items:
+            if item.url and item.title and item.published <= now:
+                newest.setdefault(item.url, (feeds[outlet], item))
+    return len(by_outlet), sorted(newest.values(), key=lambda pair: pair[1].published,
+                                  reverse=True)
+
+
 def _pattern(word: str) -> str:
     """Whole word when short, word start when longer (plurals, case endings), anywhere
     in the text for scripts without letter case, which attach prefixes or omit spaces."""

@@ -16,6 +16,7 @@ class _Topic:
     display: str
     lang: str
     authors: set[int] = field(default_factory=set)  # hashes: full ids cost several times more
+    sensitive: int = 0  # authors whose post was marked sensitive
     samples: list[Mention] = field(default_factory=list)
 
 
@@ -47,8 +48,10 @@ class Counter:
         self._changed.add(key)
         if topic.lang == "und":
             topic.lang = mention.lang
+        if mention.sensitive:
+            topic.sensitive += 1  # counted, never shown
         # Quieter topics, nearly all of them, hold no text.
-        if (len(topic.authors) >= config.MIN_AUTHORS_PER_NETWORK
+        elif (len(topic.authors) >= config.MIN_AUTHORS_PER_NETWORK
                 and len(topic.samples) < SAMPLES_PER_BUCKET):
             topic.samples.append(mention)
 
@@ -84,7 +87,8 @@ class Counter:
             topic = self._topics[key]
             authors = len(topic.authors)
             if authors >= config.MIN_STORED_AUTHORS:
-                self.store.upsert_count(*key, topic.display, topic.lang, authors)
+                self.store.upsert_count(*key, topic.display, topic.lang, authors,
+                                        topic.sensitive)
             # Samples from every network once the topic is active on them together, so
             # a small network is shown beside a large one.
             bucket, _, name = key

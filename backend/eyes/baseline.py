@@ -18,13 +18,15 @@ def robust_z(value: int, history: list[int]) -> float:
     return (value - mid) / max(1.4826 * mad, 1.0)
 
 
-def history_for(store: Store, topic: str, bucket: str) -> list[int] | None:
+def history_for(store: Store, topic: str, bucket: str,
+                minimum: int | None = None) -> list[int] | None:
     """Summed authors for each fully observed bucket in the baseline before `bucket`,
-    oldest first. None when too few buckets were observed to score the topic."""
+    oldest first. None when fewer than `minimum` buckets (MIN_BASELINE_WINDOWS unless
+    given) were observed, which is too few to score the topic."""
     window = config.previous_buckets(bucket, config.BASELINE_WINDOWS)
     observed = store.observed_buckets(window[0])
     totals = {b: 0 for b in window if observed.get(b, set()).issuperset(NETWORKS)}
-    if len(totals) < config.MIN_BASELINE_WINDOWS:
+    if len(totals) < (config.MIN_BASELINE_WINDOWS if minimum is None else minimum):
         return None
     for row in store.topic_series(topic, window[0]):
         if row["bucket"] in totals:

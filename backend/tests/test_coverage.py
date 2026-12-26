@@ -232,3 +232,14 @@ def test_feed_list_is_well_formed():
     assert all(f["name"] and f["lang"] and f["url"].startswith("https://")
                for f in coverage.FEEDS)
     assert len({f["name"] for f in coverage.FEEDS}) == len(coverage.FEEDS)
+
+
+def test_headlines_are_newest_first_without_future_or_undated_items(net):
+    answered, found = asyncio.run(coverage.headlines(NOW))
+    assert answered == 2
+    assert [(feed["name"], item.url) for feed, item in found] == [
+        ("Outlet A", "https://a.example/1"), ("Outlet R", "https://o.example/1"),
+        ("Outlet R", "https://o.example/old")]
+    _, earlier = asyncio.run(coverage.headlines(NOW - timedelta(hours=5, minutes=30)))
+    assert [item.url for _, item in earlier] == [
+        "https://o.example/1", "https://o.example/old"]

@@ -69,4 +69,4 @@ def test_archive_csv_and_method():
     assert rows[0]["display"] == "#Tag"
     method = client.get("/api/method").json()
     assert {p["name"]: p["value"] for p in method["parameters"]}["spike_z"] == config.SPIKE_Z
-    assert {s["role"] for s in method["sources"]} == {"social", "coverage"}
+    assert {s["role"] for s in method["sources"]} == {"social", "coverage", "events"}

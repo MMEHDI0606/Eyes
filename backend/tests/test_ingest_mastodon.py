@@ -84,3 +84,18 @@ def test_run_pages_dedupes_across_instances_and_survives_a_failing_one(monkeypat
                if r.name == "eyes.ingest_mastodon") == 1
     assert sum(r.url.host == "bad.example" for r in requests) > 1
     assert all(r.headers["user-agent"] == ingest_mastodon.USER_AGENT for r in requests)
+
+
+def test_media_is_the_preview_of_the_first_picture_or_video():
+    attachments = [{"type": "audio", "preview_url": None},
+                   {"type": "image", "preview_url": "https://b.example/small.png"}]
+    (m, *_) = mentions_from_status(STATUS | {"media_attachments": attachments}, "a.example")
+    assert (m.media, m.sensitive) == ("https://b.example/small.png", False)
+    assert mentions_from_status(STATUS, "a.example")[0].media == ""
+
+
+def test_status_marked_sensitive_carries_no_media():
+    attachments = [{"type": "image", "preview_url": "https://b.example/small.png"}]
+    (m, *_) = mentions_from_status(
+        STATUS | {"media_attachments": attachments, "sensitive": True}, "a.example")
+    assert (m.media, m.sensitive) == ("", True)

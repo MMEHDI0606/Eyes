@@ -23,6 +23,27 @@ A gap can mean a story is false, local, or simply slow to be picked up.
 No topic, hashtag, country or viewpoint is hard-coded. Every threshold is in
 `backend/eyes/config.py` and served at `/api/method`.
 
+## The live dashboard
+
+The home page shows what is happening now, in panels that refresh on their own:
+
+- **Rising now.** Topics are shown while their hour is still filling, as soon as their
+  distinct authors so far pass the spike test against full hours and reach twice the
+  topic's median. It needs 3 hours of history, not 24. Each topic carries its news check
+  ("Not in the news yet", "News check pending" or "In the news"), sample posts with
+  their images and links, and, when a model is configured, a one-line summary, a topic
+  label, translations and a short brief of the whole feed. A rising topic is not a
+  coverage gap; it becomes one only through the rule above.
+- **Coverage gaps.** The open gaps.
+- **News wire.** The newest headlines from the publisher feeds.
+- **World events.** Earthquakes (USGS), disaster alerts (GDACS), natural events (NASA
+  EONET), disease outbreak news (WHO) and drops in internet connectivity by country
+  (IODA), as those sources report them. They are not used in scoring.
+- **Sources.** Whether each source answered, and when.
+
+A topic is left out of the feed and is not flagged when 30% or more of its authors
+marked their own posts as sensitive, and such posts are never shown.
+
 ## Run it
 
 Backend (Python 3.11):
@@ -54,8 +75,33 @@ baseline before it can be scored.
 |---|---|
 | `EYES_DB_PATH` | SQLite file. Keep it on persistent storage: it holds the baseline. |
 | `EYES_*` | Any threshold in `backend/eyes/config.py`, for example `EYES_SPIKE_Z`. |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional. Enables Workers AI to filter out sport, entertainment and promotion, translate sample posts and write a one-line summary. Without them every spiking topic that lacks coverage is flagged. |
+| `GEMINI_API_KEY` | Optional. Model calls go to Gemini first. `EYES_GEMINI_MODEL` picks the model (default `gemini-3.5-flash-lite`). |
+| `EYES_LLM_URL`, `EYES_LLM_MODEL` | Optional. Your own OpenAI-compatible model server, asked when Gemini is not set or does not answer. The URL ends in `/v1`. `EYES_LLM_KEY` if the server wants one. |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional. Workers AI, asked last. |
+| `EYES_LLM_DAILY_CALLS` | Model requests allowed per UTC day, default 1000, so a free tier is not overrun. |
 | `EXPO_PUBLIC_API_URL` | API address baked into the web build. |
+
+A model is used to label topics (sport, entertainment and promotion are not flagged),
+translate sample posts, find the English name of a tag in another script, and write the
+one-line summaries and the brief. Without any model every spiking topic that lacks
+coverage is flagged and those texts are absent. Keep keys in the environment, never in
+the repository.
+
+### A quantised model on your own machine
+
+Any server that speaks the OpenAI chat API works. With Ollama on a Linux VM (an Oracle
+Cloud Ampere instance with 4 cores and 24 GB runs a 4-bit model of 4 to 12 billion
+parameters on CPU):
+
+```
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull gemma3:4b-it-qat          # or another quantised multilingual model
+```
+
+Then start Eyes on the same machine with `EYES_LLM_URL=http://127.0.0.1:11434/v1` and
+`EYES_LLM_MODEL=gemma3:4b-it-qat`. If Eyes runs elsewhere, do not open port 11434 to the
+internet: Ollama has no login. Reach it over a private network or put a proxy that
+checks `EYES_LLM_KEY` in front of it.
 
 ## API
 
@@ -63,6 +109,9 @@ baseline before it can be scored.
 - `GET /api/gaps/{id}` returns the evidence: hourly author counts, baseline, sample posts and every coverage check.
 - `GET /api/archive.csv` exports every gap.
 - `GET /api/method` returns the thresholds and sources in use.
+- `GET /api/live` returns the topics rising now with their news check, posts and summaries.
+- `GET /api/wire?limit=N` returns the newest headlines from the publisher feeds.
+- `GET /api/events?kind=earthquake|disaster|outbreak|internet_outage` returns world events and the state of each event source.
 
 ## Known limits
 
@@ -70,15 +119,20 @@ baseline before it can be scored.
 - Bluesky and Mastodon users skew English-speaking and technical.
 - GDELT searches English text. A hashtag in another script is searched by the English
   name of the Wikidata item it names (Arabic, Farsi, Urdu and Hebrew spellings are
-  tried), or by a model translation when Workers AI is configured. A tag with no English
+  tried), or by a model translation when a model is configured. A tag with no English
   name found, such as a slogan, cannot be checked in GDELT and is not flagged.
 - GDELT often answers slowly or refuses requests; flagging waits until it answers.
-- Posts shown as samples are unverified.
+- Posts shown as samples are unverified. Posts their authors marked as sensitive are
+  never shown, but an unmarked post can still carry an image you would not choose to see.
+- With only a few hours of history the live feed also shows tags that rise at the same
+  time every day. A label from the model is the only filter for sport and entertainment.
+- The same event can appear twice in world events when two sources report it.
 
 ## Sources and licence
 
 Social data: Bluesky Jetstream and public Mastodon timelines. News baselines: the GDELT
-Project (gdeltproject.org) and publisher RSS feeds. The feed list in
+Project (gdeltproject.org) and publisher RSS feeds. World events: USGS, GDACS, NASA
+EONET, WHO and IODA (Georgia Tech), the open feeds that World Monitor also reads. The feed list in
 `backend/eyes/feeds.json` is derived from the World Monitor news catalog
 (github.com/koala73/worldmonitor, AGPL-3.0-only).
 

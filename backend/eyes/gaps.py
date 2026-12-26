@@ -23,11 +23,11 @@ def _outlet(url: str, publisher: str) -> str:
     return (urlsplit(url).hostname or publisher).removeprefix("www.")
 
 
-def _outlets(articles: list[dict]) -> int:
+def outlets(articles: list[dict]) -> int:
     return len({_outlet(a["url"], a["publisher"]) for a in articles})
 
 
-async def _check(store: Store, topic: str, display: str, lang: str, now: datetime,
+async def run_check(store: Store, topic: str, display: str, lang: str, now: datetime,
                  check) -> tuple[int, bool, datetime | None]:
     """Run and store a coverage check: (publishers, every source reachable, when the
     number of publishers passed the coverage floor)."""
@@ -48,19 +48,24 @@ async def _check(store: Store, topic: str, display: str, lang: str, now: datetim
 def _settled(recent: list[Row]) -> bool:
     """These checks already found coverage, or reached every source."""
     articles = [a for r in recent for a in json.loads(r["articles"])]
-    return (_outlets(articles) > config.COVERAGE_FLOOR
+    return (outlets(articles) > config.COVERAGE_FLOOR
             or {r["source"] for r in recent}.issuperset(coverage.SOURCES))
+
+
+async def translate_samples(store: Store, topic: str, lang: str) -> None:
+    """Store English translations of the topic's sample posts that have none."""
+    foreign = [s for s in store.samples_for(topic) if s["lang"] != "en" and not s["text_en"]]
+    if foreign:
+        for s, text in zip(foreign, await llm.translate([s["text"] for s in foreign], lang) or []):
+            store.set_translation(s["url"], text)
+        store.commit()
 
 
 async def _enrich(store: Store, gap_id: int, topic: str, display: str, lang: str) -> None:
     samples = store.samples_for(topic)
     if not samples:
         return
-    foreign = [s for s in samples if s["lang"] != "en" and not s["text_en"]]
-    if foreign:
-        for s, text in zip(foreign, await llm.translate([s["text"] for s in foreign], lang) or []):
-            store.set_translation(s["url"], text)
-        store.commit()
+    await translate_samples(store, topic, lang)
     summary = await llm.summarize(display, [s["text"] for s in samples])
     if summary:
         store.update_gap(gap_id, summary=summary)
@@ -68,7 +73,7 @@ async def _enrich(store: Store, gap_id: int, topic: str, display: str, lang: str
 
 async def _flag(store: Store, row: Row, z: float, now: datetime, check) -> int | None:
     topic, display, lang = row["topic"], row["display"], row["lang"]
-    publishers, reachable, _ = await _check(store, topic, display, lang, now, check)
+    publishers, reachable, _ = await run_check(store, topic, display, lang, now, check)
     if publishers > config.COVERAGE_FLOOR or not reachable:
         return None
     samples = store.samples_for(topic)
@@ -88,7 +93,7 @@ async def _flag(store: Store, row: Row, z: float, now: datetime, check) -> int |
 
 async def _recheck(store: Store, gap: Row, now: datetime, check) -> int | None:
     """Re-check an open gap. Its id when coverage arrived."""
-    publishers, _, covered_at = await _check(
+    publishers, _, covered_at = await run_check(
         store, gap["topic"], gap["display"], gap["lang"], now, check)
     if covered_at is None:
         return None
@@ -110,6 +115,8 @@ async def evaluate(store: Store, now: datetime, check=coverage.check) -> list[in
     for row in store.bucket_topics(bucket):
         if row["authors"] < config.MIN_AUTHORS:
             break
+        if row["sensitive"] >= config.SENSITIVE_SHARE * row["authors"]:
+            continue
         is_spiking, z = baseline.spiking(store, row["topic"], bucket)
         if not is_spiking:
             continue
