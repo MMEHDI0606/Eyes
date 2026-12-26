@@ -1,0 +1,254 @@
+"""Mainstream coverage baselines: the GDELT DOC API and a list of news RSS feeds."""
+import asyncio
+import html
+import json
+import logging
+import re
+import time
+import unicodedata
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from urllib.parse import urlencode
+
+import httpx
+
+from . import config
+from .models import Article, CoverageCheck
+
+log = logging.getLogger("eyes.coverage")
+
+SOURCES = ("gdelt", "rss")
+USER_AGENT = "EyesCoverageCheck/1.0"
+
+GDELT_URL = "https://api.gdeltproject.org/api/v2/doc/doc"
+GDELT_SPACING = 6.0   # seconds between requests; the documented limit is one per 5
+GDELT_BACKOFF = 15.0  # extra wait before the single retry after a 429
+GDELT_TIMEOUT = 45.0  # responses regularly take 10 to 30 seconds
+GDELT_MIN_WORD = 3    # shorter keywords are rejected unless inside a phrase
+
+FEEDS = json.loads(Path(__file__).with_name("feeds.json").read_text("utf-8"))["feeds"]
+FEED_TIMEOUT = 20.0
+FEED_CONCURRENCY = 30  # larger bursts made DNS lookups fail
+FEED_CACHE_SECONDS = 15 * 60
+MIN_FEEDS_FRACTION = 0.5  # with fewer feeds than this the RSS baseline is unreachable
+
+_transport: httpx.AsyncBaseTransport | None = None  # replaced in tests
+_clock = time.monotonic
+_sleep = asyncio.sleep
+
+
+class Unreachable(Exception):
+    """A baseline could not be checked, which says nothing about coverage."""
+
+
+@dataclass(frozen=True)
+class Item:
+    title: str
+    url: str
+    text: str  # title and description, plain and casefolded
+    published: datetime
+
+
+# ---- query terms --------------------------------------------------------------
+
+def terms(display: str) -> list[str]:
+    """Words of a hashtag: '#SomeEventName2' -> ['Some', 'Event', 'Name', '2']."""
+    tag = display.lstrip("#＃")
+    out = ""
+    for i, c in enumerate(tag):
+        prev, after = tag[i - 1:i], tag[i + 1:i + 2]
+        if prev and (prev.isdigit() != c.isdigit()
+                     or prev.islower() and c.isupper()
+                     or prev.isupper() and c.isupper() and after.islower()):
+            out += " "
+        out += c
+    return out.replace("_", " ").split() or [tag]
+
+
+# ---- GDELT --------------------------------------------------------------------
+
+_next_gdelt_slot = 0.0
+
+
+async def _gdelt_slot() -> None:
+    """Wait for this process's next turn. No await between read and write, so
+    concurrent callers always reserve different slots."""
+    global _next_gdelt_slot
+    now = _clock()
+    slot = max(now, _next_gdelt_slot)
+    _next_gdelt_slot = slot + GDELT_SPACING
+    if slot > now:
+        await _sleep(slot - now)
+
+
+def gdelt_query(words: list[str]) -> str:
+    """All words in any order. A word too short to search alone forces a phrase, with
+    the joined spelling as an alternative ("cop 30" or cop30)."""
+    if len(words) == 1:
+        return words[0]
+    if all(len(w) >= GDELT_MIN_WORD for w in words):
+        return " ".join(words)
+    return f'("{" ".join(words)}" OR {"".join(words)})'
+
+
+def _latin(text: str) -> bool:
+    return all(unicodedata.name(c, "").startswith("LATIN") for c in text if c.isalpha())
+
+
+def _gdelt_articles(body: dict) -> list[Article]:
+    return [Article(title=a["title"], url=a["url"], publisher=a["domain"],
+                    seen_at=datetime.strptime(a["seendate"], "%Y%m%dT%H%M%SZ")
+                    .replace(tzinfo=timezone.utc))
+            for a in body.get("articles", [])]  # no matches is an empty object
+
+
+async def _check_gdelt(display: str, now: datetime) -> CoverageCheck:
+    query = gdelt_query(terms(display))
+    params = {"query": query, "mode": "artlist", "maxrecords": 75, "sort": "dateasc",
+              "timespan": f"{config.COVERAGE_LOOKBACK_HOURS}h"}
+    async with httpx.AsyncClient(timeout=GDELT_TIMEOUT, transport=_transport,
+                                 headers={"User-Agent": USER_AGENT}) as client:
+        try:
+            await _gdelt_slot()
+            r = await client.get(GDELT_URL, params={**params, "format": "json"})
+            if r.status_code == 429:
+                await _sleep(GDELT_BACKOFF)
+                await _gdelt_slot()
+                r = await client.get(GDELT_URL, params={**params, "format": "json"})
+            r.raise_for_status()
+        except httpx.HTTPError as e:
+            raise Unreachable(f"gdelt: {type(e).__name__} {str(e).splitlines()[:1]}") from e
+    try:
+        body = r.json()
+    except ValueError as e:  # rejected queries come back as HTTP 200 with a plain sentence
+        raise Unreachable(f"gdelt rejected {query!r}: {r.text.strip()[:120]}") from e
+    articles = _gdelt_articles(body)
+    if not articles and not _latin(query):
+        # GDELT indexes English translations, so this says nothing about coverage.
+        raise Unreachable(f"gdelt cannot search the script of {query!r}")
+    return CoverageCheck("gdelt", query, f"{GDELT_URL}?{urlencode({**params, 'format': 'html'})}",
+                         now, articles)
+
+
+# ---- RSS ----------------------------------------------------------------------
+
+_feed_cache: tuple[float, dict[str, list[Item]]] | None = None  # (fetched at, items by outlet)
+_feed_lock = asyncio.Lock()
+
+
+def _date(text: str) -> datetime | None:
+    try:
+        dt = parsedate_to_datetime(text)
+    except ValueError:
+        try:
+            dt = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _plain(markup: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", html.unescape(markup))).split())
+
+
+def parse_feed(content: bytes) -> list[Item]:
+    """Dated items of an RSS 0.9x/1.0/2.0 or Atom document."""
+    items = []
+    for node in ET.fromstring(content.strip()).iter():
+        if node.tag.rpartition("}")[2] not in ("item", "entry"):
+            continue
+        fields: dict[str, str] = {}
+        for child in node:
+            name = child.tag.rpartition("}")[2]
+            text = "".join(child.itertext()).strip()
+            if name == "link" and not text and child.get("rel", "alternate") == "alternate":
+                text = child.get("href", "")
+            if text:
+                fields.setdefault(name, text)
+        published = _date(next((fields[k] for k in ("pubDate", "published", "date", "updated")
+                                if k in fields), ""))
+        if published is None:
+            continue
+        title = _plain(fields.get("title", ""))
+        description = _plain(fields.get("description") or fields.get("summary", ""))
+        items.append(Item(title, fields.get("link") or fields.get("guid", ""),
+                          f"{title} {description}".casefold(), published))
+    return items
+
+
+async def _fetch_feed(client: httpx.AsyncClient, limit: asyncio.Semaphore,
+                      feed: dict) -> list[Item] | None:
+    try:
+        async with limit, asyncio.timeout(FEED_TIMEOUT):
+            r = await client.get(feed["url"])
+        r.raise_for_status()
+        return parse_feed(r.content)
+    except (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ET.ParseError) as e:
+        log.info("feed %s failed: %s", feed["name"], type(e).__name__)
+        return None
+
+
+async def _feed_items() -> dict[str, list[Item]]:
+    global _feed_cache
+    async with _feed_lock:
+        if _feed_cache and _clock() - _feed_cache[0] < FEED_CACHE_SECONDS:
+            return _feed_cache[1]
+        async with httpx.AsyncClient(timeout=FEED_TIMEOUT, transport=_transport,
+                                     follow_redirects=True,
+                                     headers={"User-Agent": USER_AGENT}) as client:
+            limit = asyncio.Semaphore(FEED_CONCURRENCY)
+            results = await asyncio.gather(*(_fetch_feed(client, limit, f) for f in FEEDS))
+        items = {f["name"]: r for f, r in zip(FEEDS, results) if r is not None}
+        log.info("fetched %d of %d feeds", len(items), len(FEEDS))
+        if len(items) < len(FEEDS) * MIN_FEEDS_FRACTION:
+            raise Unreachable(f"rss: only {len(items)} of {len(FEEDS)} feeds answered")
+        _feed_cache = (_clock(), items)
+        return items
+
+
+def _pattern(word: str) -> str:
+    """Whole word when short, word start when longer (plurals, case endings), anywhere
+    in the text for scripts without letter case, which attach prefixes or omit spaces."""
+    word = word.casefold()
+    if word.isdigit():
+        return rf"(?<!\d){word}(?!\d)"
+    if word.upper() == word.lower():
+        return re.escape(word)
+    letter = r"[^\W\d_]"
+    return rf"(?<!{letter}){re.escape(word)}" + (rf"(?!{letter})" if len(word) <= 3 else "")
+
+
+def matcher(words: list[str]):
+    """Predicate over Item.text: every word in any order, or the tag written as one word."""
+    each = [re.compile(_pattern(w)) for w in words]
+    joined = re.compile(_pattern("".join(words)))
+    return lambda text: all(p.search(text) for p in each) or bool(joined.search(text))
+
+
+async def _check_rss(display: str, now: datetime) -> CoverageCheck:
+    words = terms(display)
+    matches = matcher(words)
+    since = now - timedelta(hours=config.COVERAGE_LOOKBACK_HOURS)
+    articles = [Article(i.title, i.url, outlet, min(i.published, now))
+                for outlet, items in (await _feed_items()).items()
+                for i in items if i.published >= since and matches(i.text)]
+    return CoverageCheck("rss", " ".join(words), "", now, articles)
+
+
+async def check(display: str, lang: str, now: datetime) -> list[CoverageCheck]:
+    """One check per source in SOURCES order. A source that could not be checked is
+    missing from the list; a check without articles means it was searched and had none."""
+    results = await asyncio.gather(_check_gdelt(display, now), _check_rss(display, now),
+                                   return_exceptions=True)
+    checks = []
+    for result in results:
+        if isinstance(result, Unreachable):
+            log.warning("baseline unreachable: %s", result)
+        elif isinstance(result, BaseException):
+            raise result
+        else:
+            checks.append(result)
+    return checks

@@ -1,0 +1,153 @@
+"""Turns spikes into coverage gaps and follows each gap until coverage arrives."""
+import json
+import logging
+from datetime import datetime, timedelta
+from sqlite3 import Row
+from urllib.parse import urlsplit
+
+from . import baseline, config, coverage, llm
+from .models import LAG, NETWORKS, OPEN_GAP
+from .store import Store, iso
+
+log = logging.getLogger("eyes.gaps")
+
+MAX_CHECKS = 5  # coverage checks per evaluate call; one can take 40 s when GDELT is busy
+RECHECK_EVERY = timedelta(minutes=30)
+RECHECK_FOR = timedelta(hours=48)
+NOT_FLAGGED = {"sport", "entertainment", "promotion"}
+
+
+def _outlet(url: str, publisher: str) -> str:
+    """GDELT names an outlet by domain and RSS by title, so the article's host
+    identifies it across sources when there is one."""
+    return (urlsplit(url).hostname or publisher).removeprefix("www.")
+
+
+def _outlets(articles: list[dict]) -> int:
+    return len({_outlet(a["url"], a["publisher"]) for a in articles})
+
+
+async def _check(store: Store, topic: str, display: str, lang: str, now: datetime,
+                 check) -> tuple[int, bool, datetime | None]:
+    """Run and store a coverage check: (publishers, every source reachable, when the
+    number of publishers passed the coverage floor)."""
+    checks = await check(display, lang, now)
+    for c in checks:
+        store.add_coverage_check(topic, c)
+    store.commit()
+    outlets: set[str] = set()
+    passed_floor = None
+    for a in sorted((a for c in checks for a in c.articles), key=lambda a: a.seen_at):
+        outlets.add(_outlet(a.url, a.publisher))
+        if passed_floor is None and len(outlets) > config.COVERAGE_FLOOR:
+            passed_floor = a.seen_at
+    return (len(outlets), {c.source for c in checks}.issuperset(coverage.SOURCES),
+            passed_floor)
+
+
+def _settled(recent: list[Row]) -> bool:
+    """These checks already found coverage, or reached every source."""
+    articles = [a for r in recent for a in json.loads(r["articles"])]
+    return (_outlets(articles) > config.COVERAGE_FLOOR
+            or {r["source"] for r in recent}.issuperset(coverage.SOURCES))
+
+
+async def _enrich(store: Store, gap_id: int, topic: str, display: str, lang: str) -> None:
+    samples = store.samples_for(topic)
+    if not samples:
+        return
+    foreign = [s for s in samples if s["lang"] != "en" and not s["text_en"]]
+    if foreign:
+        for s, text in zip(foreign, await llm.translate([s["text"] for s in foreign], lang) or []):
+            store.set_translation(s["url"], text)
+        store.commit()
+    summary = await llm.summarize(display, [s["text"] for s in samples])
+    if summary:
+        store.update_gap(gap_id, summary=summary)
+
+
+async def _flag(store: Store, row: Row, z: float, now: datetime, check) -> int | None:
+    topic, display, lang = row["topic"], row["display"], row["lang"]
+    publishers, reachable, _ = await _check(store, topic, display, lang, now, check)
+    if publishers > config.COVERAGE_FLOOR or not reachable:
+        return None
+    samples = store.samples_for(topic)
+    topic_class = await llm.classify(display, [s["text"] for s in samples]) if samples else None
+    if topic_class in NOT_FLAGGED:
+        return None
+    gap_id = store.insert_gap(
+        topic=topic, display=display, lang=lang, state=OPEN_GAP, flagged_at=now, robust_z=z,
+        authors=row["authors"], networks=json.loads(row["by_network"]), publishers=publishers)
+    store.update_gap(gap_id, topic_class=topic_class)
+    store.commit()
+    log.info("coverage gap %d: %s, %d authors, %d publishers",
+             gap_id, display, row["authors"], publishers)
+    await _enrich(store, gap_id, topic, display, lang)
+    return gap_id
+
+
+async def _recheck(store: Store, gap: Row, now: datetime, check) -> int | None:
+    """Re-check an open gap. Its id when coverage arrived."""
+    publishers, _, covered_at = await _check(
+        store, gap["topic"], gap["display"], gap["lang"], now, check)
+    if covered_at is None:
+        return None
+    lag = (covered_at - datetime.fromisoformat(gap["flagged_at"])).total_seconds() / 3600
+    store.update_gap(gap["id"], state=LAG, covered_at=covered_at, lag_hours=max(lag, 0.0),
+                     publishers=publishers, updated_at=now)
+    return gap["id"]
+
+
+async def evaluate(store: Store, now: datetime, check=coverage.check) -> list[int]:
+    """One detection pass. Returns ids of gaps created or changed."""
+    (bucket,) = config.previous_buckets(config.bucket_start(now), 1)
+    changed: list[int] = []
+    spiking: set[str] = set()
+    # Most active first, as bucket_topics sorts. Topics whose recent check could not
+    # reach every source wait behind all other work so they cannot use up every call.
+    candidates: list[tuple[Row, float]] = []
+    retries: list[tuple[Row, float]] = []
+    for row in store.bucket_topics(bucket):
+        if row["authors"] < config.MIN_AUTHORS:
+            break
+        is_spiking, z = baseline.spiking(store, row["topic"], bucket)
+        if not is_spiking:
+            continue
+        spiking.add(row["topic"])
+        gap = store.active_gap(row["topic"])
+        if gap:
+            store.update_gap(gap["id"], robust_z=z, authors=row["authors"],
+                             networks=json.loads(row["by_network"]), updated_at=now)
+            changed.append(gap["id"])
+        else:
+            recent = store.coverage_checks(row["topic"], now - RECHECK_EVERY)
+            if not _settled(recent):
+                (retries if recent else candidates).append((row, z))
+
+    # Missing ingestion data is not evidence that a spike ended.
+    if store.observed_buckets(bucket).get(bucket, set()).issuperset(NETWORKS):
+        for gap in store.active_gaps():
+            if gap["topic"] not in spiking:
+                store.update_gap(gap["id"], spike_ended_at=now, updated_at=now)
+                changed.append(gap["id"])
+
+    due = []
+    for gap in store.list_gaps(OPEN_GAP, limit=1000):
+        if gap["flagged_at"] < iso(now - RECHECK_FOR):
+            break  # newest first
+        checks = store.coverage_checks(gap["topic"], now - RECHECK_FOR)
+        last = checks[0]["checked_at"] if checks else ""
+        if last <= iso(now - RECHECK_EVERY):
+            due.append((last, gap))
+    due.sort(key=lambda pair: pair[0])  # longest unchecked first
+    store.commit()
+
+    work = [*((_flag, row, z) for row, z in candidates),
+            *((_recheck, gap) for _, gap in due),
+            *((_flag, row, z) for row, z in retries)]
+    for step, *args in work[:MAX_CHECKS]:
+        gap_id = await step(store, *args, now, check)
+        if gap_id is not None:
+            changed.append(gap_id)
+    store.commit()
+    return list(dict.fromkeys(changed))

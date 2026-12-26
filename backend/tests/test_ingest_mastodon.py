@@ -1,0 +1,86 @@
+import asyncio
+from datetime import datetime, timezone
+
+import httpx
+
+from eyes import ingest_mastodon
+from eyes.ingest_mastodon import mentions_from_status
+
+STATUS = {
+    "id": "115785000000000000", "created_at": "2026-12-26T10:50:03.000Z", "language": "en-GB",
+    "uri": "https://b.example/users/Ann/statuses/1", "url": "https://b.example/@Ann/1",
+    "content": '<p>Tom &amp; Jo<br />said <a href="https://b.example/tags/SomeTag" '
+               'class="mention hashtag" rel="tag">#<span>SomeTag</span></a></p>'
+               "<p>#خبریں</p>",
+    "reblog": None, "account": {"id": "9", "acct": "Ann@b.example", "username": "Ann"},
+    "tags": [{"name": "sometag", "url": "https://a.example/tags/sometag"}]}
+
+
+def test_status_becomes_mentions_with_plain_text():
+    mentions = mentions_from_status(STATUS, "a.example")
+    assert [(m.topic, m.display) for m in mentions] == [
+        ("sometag", "#SomeTag"), ("خبریں", "#خبریں")]
+    m = mentions[0]
+    assert m.text == "Tom & Jo\nsaid #SomeTag\n#خبریں"
+    assert (m.network, m.author, m.lang) == ("mastodon", "ann@b.example", "en")
+    assert m.url == "https://b.example/@Ann/1"
+    assert m.created_at == datetime(2026, 12, 26, 10, 50, 3, tzinfo=timezone.utc)
+
+
+def test_same_author_has_one_id_on_every_instance():
+    local = STATUS | {"account": {"acct": "Ann"}, "language": None}
+    (m, *_) = mentions_from_status(local, "b.example")
+    assert m.author == mentions_from_status(STATUS, "a.example")[0].author
+    assert m.lang == "und"
+
+
+def test_reblogs_ignored():
+    assert mentions_from_status(STATUS | {"reblog": STATUS}, "a.example") == []
+
+
+def test_accounts_bridged_from_bluesky_ignored():
+    bridged = STATUS | {"account": {"acct": "ann.example@bsky.brid.gy"}}
+    assert mentions_from_status(bridged, "a.example") == []
+
+
+class FakeCounter:
+    def __init__(self):
+        self.posts, self.authors, self.stop = [], [], asyncio.Event()
+
+    def saw(self, network, now, posts=1):
+        self.posts.append(posts)
+        if len(self.posts) == 3:
+            self.stop.set()
+
+    def add(self, mention):
+        self.authors.append(mention.author)
+
+
+def test_run_pages_dedupes_across_instances_and_survives_a_failing_one(monkeypatch, caplog):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.url.host == "bad.example":
+            return httpx.Response(503)
+        first_page = int(request.url.params["min_id"]) < 10 ** 18
+        count = ingest_mastodon.PAGE_SIZE if first_page else 1
+        return httpx.Response(200, json=[
+            STATUS | {"id": str(10 ** 18 + i), "uri": f"https://b.example/{first_page}/{i}"}
+            for i in range(count)])
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(ingest_mastodon.httpx, "AsyncClient", lambda **kw: real_client(
+        transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(ingest_mastodon, "INSTANCES", ("bad.example", "a.example", "c.example"))
+    monkeypatch.setattr(ingest_mastodon, "POLL_SECONDS", 0.3)
+    monkeypatch.setattr(ingest_mastodon, "RETRY_SECONDS", 0.05)
+
+    counter = FakeCounter()
+    asyncio.run(asyncio.wait_for(ingest_mastodon.run(counter, counter.stop), 10))
+    assert counter.posts[:3] == [40, 1, 0]
+    assert set(counter.authors) == {"ann@b.example"}
+    assert sum("bad.example" in r.getMessage() for r in caplog.records
+               if r.name == "eyes.ingest_mastodon") == 1
+    assert sum(r.url.host == "bad.example" for r in requests) > 1
+    assert all(r.headers["user-agent"] == ingest_mastodon.USER_AGENT for r in requests)

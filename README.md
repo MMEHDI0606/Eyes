@@ -1,107 +1,82 @@
-# 👁️ Project EYES - The Sovereign Intelligence Terminal
+# Eyes
 
-**EYES** is a state-of-the-art **Adversarial Intelligence System** designed to pierce through algorithmic noise, detect censorship, and surface high-value geopolitical signals that are subdued or ignored by improved mainstream media.
+Eyes lists coverage gaps: topics that many distinct people are posting about on open
+social networks while mainstream news has little or no coverage yet. Each gap comes
+with the numbers and links needed to check it.
 
-Unlike traditional news aggregators, EYES operates on a **"Negative Filtering"** philosophy: it assumes the information space is polluted by default and aggressively purges noise to reveal the hidden signal.
+Eyes makes no claim about why coverage is missing, and no claim that any post is true.
+A gap can mean a story is false, local, or simply slow to be picked up.
 
-## 核心 Core Philosophy: "The Ruthless OSINT Auditor"
+## How a topic gets flagged
 
-1.  **Noise is the Enemy**: 99% of social media is "slop" (marketing, routine sports, lifestyle, tech hype). EYES identifies and incinerates this content immediately.
-2.  **Silence is a Signal**: If a high-velocity event on the ground is NOT being reported by the mainstream media, it is a **Suppression Anomaly**.
-3.  **Vitality Overrules**: Certain keywords ("War", "Crash", "Censored") are so critical they bypass all filters, ensuring no life-safety signal is ever lost.
+1. Every post on Bluesky and a sample of Mastodon is read, and distinct authors are
+   counted per hashtag, per network, per hour. Reposts are not counted.
+2. A topic spikes when, for two hours in a row, it has at least 30 distinct authors,
+   appears on both networks, and sits far above its own normal: a robust score of 3.5 or
+   more against the median and median absolute deviation of its previous 7 days.
+3. A spiking topic is searched in two news baselines: the GDELT DOC 2.0 index and about
+   130 publisher RSS feeds. If more than 2 distinct publishers covered it in the last 24
+   hours it is dropped. If a baseline cannot be reached, nothing is flagged.
+4. What remains is stored as an open gap and re-checked every 30 minutes for 48 hours.
+   When coverage arrives the gap becomes a lag, with the delay in hours.
 
----
+No topic, hashtag, country or viewpoint is hard-coded. Every threshold is in
+`backend/eyes/config.py` and served at `/api/method`.
 
-## 🧠 System Architecture
+## Run it
 
-The backend is powered by a **FastAPI** server running a complex multi-stage intelligence pipeline:
-
-### 1. The Ingestion Layer (Status Stream)
-- Connects to the **Mastodon Federation** (a decentralized, censorship-resistant network).
-- Streams live statuses from thousands of independent journalists, researchers, and on-the-ground observers.
-
-### 2. The Adversarial Noise Filter (`noise_filter.py`)
-Before any analysis occurs, content must survive the **Ruthless Auditor**:
-- **Gravity Killers**: Immediate drop for high-volume distractors like `#football`, `#gaming`, `Taylor Swift`, `iPhone v16`.
-- **Categorical Purge**: Uses `categotical_negative_filter.json` to banish entire domains of irrelevance:
-    - `Marketing`: "Sale", "Discount", "Buy now"
-    - `Routine Sports`: "Check out this goal", "Match result"
-    - `Commodity Tech`: "New update v2.0", "iOS 17"
-    - `Routine Environment`: "Mild rain", "Traffic update"
-- **Intelligence Schema Injection**: Dynamically loads **150+ high-value entities** from `intelligence_schema.json` (e.g., "Sudan", "Gaza", "Epstein", "Darfur").
-- **The "So What?" Test**: Content with high engagement (Z-Score > 3) is *still* dropped if it lacks semantic intelligence value.
-- **Contextual Override**: If a post is flagged as "Noise" (e.g., mentions "Crash") but contains a **Vital Keyword** (e.g., "Fatal", "Military"), it is forcefully **RETAINED** and re-tagged as `Security/Disaster`.
-
-### 3. The Censorship Detector (`censorship_detector.py`)
-The heart of the system. It compares **Social Velocity** against **Institutional Acknowledgement**.
-- **Volume Tracker**: Real-time sliding window of entity mentions.
-- **Z-Score Anomaly Detection**: Calculates statistical deviation. If an entity like "Protest in X" surges >3σ (Standard Deviations) above baseline...
-- **The Discriminator**: ...it triggers a cross-check against **GDELT** (Global Database of Events, Language, and Tone) and **Google News RSS**.
-- **Suppression Logic**:
-    - **IF** Social Velocity > 3σ (High Viral Load)
-    - **AND** Mainstream Volume == 0 (Institutional Silence)
-    - **THEN** Verdict = `SUPPRESSION_DETECTED` (Inverted Discovery).
-    - **Confidence Score**: Calculated based on silence duration, velocity intensity, and source credibility.
-
-### 4. The Intelligence Engine (`main.py` + AI)
-- **Gemini 1.5 Pro (Google DeepMind)** is used as the reasoning core.
-- **Narrative Analysis**: Reads the "framing" of a story. Is it being dismissed? Is it "active measures"?
-- **Shadow Signal Detection**: Identifies "Shadowbanned" content—posts with high reblog counts but zero algorithmic visibility (low impressions/velocity relative to engagement).
-- **Impact Scoring**: Assigns a 1-10 priority score:
-    - **1-3**: Noise/Low (Filtered)
-    - **4-6**: Standard News
-    - **7-9**: High Priority / Vital
-    - **10**: **World-Changing / Breaking / Suppressed**
-
----
-
-## 🛡️ Key Technologies
-
-- **Backend**: Python, FastAPI, Uvicorn, AsyncIO.
-- **AI/ML**: Google Gemini 1.5 Pro (Reasoning), Scikit-Learn (Anomaly Detection), Regex (Pattern Matching).
-- **Data Sources**: Mastodon API (Social), GDELT Project (Global Events), Google News RSS (Mainstream Baseline).
-- **Frontend**: React Native (Expo), TypeScript, Reanimated v3.
-- **Design System**: "Sovereign UI" – a custom, dark-mode, glassmorphic design language inspired by military intelligence dashboards.
-
-## 📂 Project Structure
+Backend (Python 3.11):
 
 ```
-/
-├── backend/
-│   ├── main.py                     # API Gateway & Intelligence Orchestrator
-│   ├── censorship_detector.py      # Anomaly Detection & Suppression Logic
-│   ├── noise_filter.py             # Adversarial Filtering Engine
-│   ├── intelligence_schema.json    # The "Mind" (Entities, Domains, Triggers)
-│   ├── categotical_negative_filter.json # The "Shield" (Noise Categories)
-│   └── test_filters.py             # Ad-hoc Unit Testing Suite
-├── frontend/
-│   ├── app/(tabs)/intelligence.tsx # The Main Terminal UI
-│   ├── components/                 # Sovereign UI Components (Orbs, Tickers)
-│   └── constants/theme.ts          # Design System Tokens
-└── PROJECT_STORY.md                # Evolution Log
+cd backend
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt pytest   # bin/ instead of Scripts/ outside Windows
+.venv/Scripts/python -m pytest -q
+.venv/Scripts/python -m uvicorn eyes.app:app --port 8000
 ```
 
-## 🚀 Operational Workflow
+Frontend (Node 20 or later):
 
-1.  **Start the Brain**: `python backend/main.py`
-    *   Initializes Neural connections.
-    *   Locks onto Mastodon Federation.
-    *   Loads Intelligence Schema.
-    *   Spins up Background Monitors.
-2.  **Launch the Interface**: `cd frontend && npx expo start`
-    *   Connects to Localhost:8000.
-    *   Renders the Sovereign Terminal.
-3.  **Observe**:
-    *   **Live Stream**: Filtered, high-signal intel.
-    *   **Suppression Orb**: Pulsing indicator of current global censorship levels.
-    *   **Shadow Signals**: "Hidden" stories surfaced by the algorithm.
+```
+cd frontend
+npm ci
+npx expo start --web                      # development
+EXPO_PUBLIC_API_URL=https://your-api npx expo export --platform web   # static site in dist/
+```
 
-## 🚨 Status Indicators
+The first gaps can appear only after 24 hours of collected data, because a topic needs a
+baseline before it can be scored.
 
-*   **GREEN (Standard)**: Routine monitoring. No anomalies.
-*   **AMBER (Anomaly)**: Z-Score spike detected. Verifying against GDELT.
-*   **RED (Suppression)**: Confirmed high-velocity event with ZERO mainstream coverage.
-*   **PURPLE (Shadow)**: High-engagement content artificially limited by platform algorithms.
+## Configuration
 
----
-*Built for the signal. Against the noise.*
+| Variable | Purpose |
+|---|---|
+| `EYES_DB_PATH` | SQLite file. Keep it on persistent storage: it holds the baseline. |
+| `EYES_*` | Any threshold in `backend/eyes/config.py`, for example `EYES_SPIKE_Z`. |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional. Enables Workers AI to filter out sport, entertainment and promotion, translate sample posts and write a one-line summary. Without them every spiking topic that lacks coverage is flagged. |
+| `EXPO_PUBLIC_API_URL` | API address baked into the web build. |
+
+## API
+
+- `GET /api/gaps?state=open_gap|lag` lists gaps and shows how much of the last 24 hours ingestion covered.
+- `GET /api/gaps/{id}` returns the evidence: hourly author counts, baseline, sample posts and every coverage check.
+- `GET /api/archive.csv` exports every gap.
+- `GET /api/method` returns the thresholds and sources in use.
+
+## Known limits
+
+- Topics are hashtags only.
+- Bluesky and Mastodon users skew English-speaking and technical.
+- GDELT searches English translations, so a hashtag in a non-Latin script cannot be
+  checked there and is not flagged.
+- GDELT often answers slowly or refuses requests; flagging waits until it answers.
+- Posts shown as samples are unverified.
+
+## Sources and licence
+
+Social data: Bluesky Jetstream and public Mastodon timelines. News baselines: the GDELT
+Project (gdeltproject.org) and publisher RSS feeds. The feed list in
+`backend/eyes/feeds.json` is derived from the World Monitor news catalog
+(github.com/koala73/worldmonitor, AGPL-3.0-only).
+
+Eyes is licensed under the GNU Affero General Public License v3.0. See `LICENSE`.

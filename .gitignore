@@ -2,6 +2,10 @@
 __pycache__/
 *.pyc
 venv/
+.venv/
+*.db
+*.db-shm
+*.db-wal
 .env
 .pytest_cache/
 

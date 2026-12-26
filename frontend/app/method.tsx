@@ -1,0 +1,127 @@
+import { Text, View } from 'react-native';
+
+import { ExternalLink } from '@/components/external-link';
+import { Page } from '@/components/gaps/Page';
+import { Pending } from '@/components/gaps/Pending';
+import { styles } from '@/components/gaps/styles';
+import { Table } from '@/components/gaps/Table';
+import { useMethod, type Method } from '@/lib/api';
+import { plainName } from '@/lib/format';
+
+const LIMITS = [
+  'The social sources skew towards English-speaking and technical users.',
+  'Most social spikes are not news.',
+  'A gap can mean the story is false, local, or simply slow to be reported.',
+  'The news baseline can miss coverage that exists.',
+  'The posts shown are unverified.',
+];
+
+export default function MethodScreen() {
+  const { data, error, retry } = useMethod();
+
+  return (
+    <Page title="Method">
+      <View style={styles.section}>
+        <Text role="heading" aria-level={1} style={styles.h1}>
+          Method
+        </Text>
+        <Text style={[styles.body, column]}>
+          A topic is flagged as a coverage gap when distinct authors on two or more networks rise far
+          above the topic’s own recent normal for two consecutive counting windows, while at most a small
+          number of publishers have covered it in the last 24 hours.
+        </Text>
+        <Text style={[styles.body, column]}>
+          The recent normal is the median number of authors per window over the previous 7 days. How far
+          a window stands above it is measured against the median absolute deviation (MAD), the typical
+          distance of a window from that median. The result is the robust score shown with each topic.
+        </Text>
+        <Text style={[styles.body, column]}>
+          Counts are of distinct authors, not posts or reposts. Version 1 topics are hashtags only.
+        </Text>
+        <Text style={[styles.body, column]}>
+          When enough publishers cover a flagged topic, its state changes from open coverage gap to lag.
+          The lag is the time from the flag to the first article found.
+        </Text>
+      </View>
+      <View style={styles.stack}>
+        <Text role="heading" aria-level={2} style={styles.h2}>
+          Known failure cases
+        </Text>
+        <View role="list" style={styles.stack}>
+          {LIMITS.map((limit) => (
+            <View role="listitem" key={limit}>
+              <Text style={styles.body}>• {limit}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={[styles.body, column]}>
+          Eyes makes no claim about why coverage is missing, and no claim that any post is true.
+        </Text>
+      </View>
+      {data ? <Reference method={data} /> : <Pending error={error} retry={retry} />}
+    </Page>
+  );
+}
+
+function Reference({ method }: { method: Method }) {
+  return (
+    <>
+      <View style={styles.stack}>
+        <Text role="heading" aria-level={2} style={styles.h2}>
+          Parameters in use
+        </Text>
+        {method.parameters.length === 0 ? (
+          <Text style={styles.body}>The API lists no parameters.</Text>
+        ) : (
+          <Table
+            label="Parameters in use"
+            minWidth={620}
+            columns={[
+              { title: 'Name', flex: 2 },
+              { title: 'Value', flex: 1, numeric: true },
+              { title: 'Meaning', flex: 4 },
+            ]}
+            rows={method.parameters.map((p) => ({
+              key: p.name,
+              cells: [plainName(p.name), String(p.value), p.meaning],
+            }))}
+          />
+        )}
+      </View>
+      <View style={styles.stack}>
+        <Text role="heading" aria-level={2} style={styles.h2}>
+          Sources
+        </Text>
+        {method.sources.length === 0 ? (
+          <Text style={styles.body}>The API lists no sources.</Text>
+        ) : (
+          <Table
+            label="Sources"
+            minWidth={620}
+            columns={[
+              { title: 'Name', flex: 2 },
+              { title: 'Used for', flex: 1 },
+              { title: 'Note', flex: 4 },
+            ]}
+            rows={method.sources.map((s) => ({
+              key: s.name,
+              cells: [
+                <ExternalLink
+                  key="name"
+                  href={s.url as `https://${string}`}
+                  rel="noopener noreferrer"
+                  style={styles.link}>
+                  {s.name}
+                </ExternalLink>,
+                plainName(s.role),
+                s.note,
+              ],
+            }))}
+          />
+        )}
+      </View>
+    </>
+  );
+}
+
+const column = { maxWidth: 760 };

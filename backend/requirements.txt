@@ -1,27 +1,4 @@
-# Core Backend
-fastapi
-uvicorn
-pydantic
-
-# Mastodon Integration
-mastodon.py
-
-# Data Processing
-pycountry
-
-# AI/ML
-google-generativeai
-spacy
-scipy
-numpy
-
-# Translation
-deep-translator
-
-# Censorship Detection (FREE - No API keys!)
-requests  # For GDELT API and RSS fetching
-# xml.etree.ElementTree is built-in, no need to install
-
-# REMOVED paid dependencies:
-# newsapi-python - replaced with GDELT v2 DOC API (free, unlimited)
-# feedparser - replaced with built-in XML parser
+fastapi==0.168.5
+uvicorn==0.58.0
+httpx==0.29.0
+websockets==17.4
