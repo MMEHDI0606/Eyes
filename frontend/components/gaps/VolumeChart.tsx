@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
-import { Fonts, Layout } from '@/constants/theme';
+import { color, Fonts, Layout } from '@/constants/theme';
 import type { GapDetail, SeriesPoint } from '@/lib/api';
 import { networkName, utc, utcShort } from '@/lib/format';
-import { color, styles } from './styles';
+import { styles } from './styles';
 import { Table } from './Table';
 
 const NETWORK_COLORS: Record<string, string> = { bluesky: '#3987e5', mastodon: '#d95926' };

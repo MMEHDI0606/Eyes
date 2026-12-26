@@ -13,6 +13,7 @@ const LIMITS = [
   'Most social spikes are not news.',
   'A gap can mean the story is false, local, or simply slow to be reported.',
   'The news baseline can miss coverage that exists.',
+  'A hashtag that is not in Latin script is searched in the news by its English name. Where none is found, as with most slogans, it cannot be checked and is not flagged.',
   'The posts shown are unverified.',
 ];
 
@@ -40,7 +41,7 @@ export default function MethodScreen() {
         </Text>
         <Text style={[styles.body, column]}>
           When enough publishers cover a flagged topic, its state changes from open coverage gap to lag.
-          The lag is the time from the flag to the first article found.
+          The lag is the time from the flag to the article that took coverage past that number.
         </Text>
       </View>
       <View style={styles.stack}>
@@ -55,7 +56,7 @@ export default function MethodScreen() {
           ))}
         </View>
         <Text style={[styles.body, column]}>
-          Eyes makes no claim about why coverage is missing, and no claim that any post is true.
+          Eyes makes no claim about why coverage is missing, or about whether any post is accurate.
         </Text>
       </View>
       {data ? <Reference method={data} /> : <Pending error={error} retry={retry} />}

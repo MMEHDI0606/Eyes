@@ -3,8 +3,8 @@ import Head from 'expo-router/head';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Layout } from '@/constants/theme';
-import { color, styles } from './styles';
+import { color, Layout } from '@/constants/theme';
+import { styles } from './styles';
 
 const NAV = [
   { href: '/', label: 'Gaps' },
@@ -42,7 +42,7 @@ export function Page({ title, children }: { title: string; children: ReactNode }
       <View role="contentinfo" style={local.footer}>
         <Text style={styles.small}>
           Eyes lists topics that rose on open social networks while few publishers covered them. It
-          makes no claim about why coverage is missing, or that any post is true.
+          makes no claim about why coverage is missing, or about whether any post is accurate.
         </Text>
       </View>
     </ScrollView>

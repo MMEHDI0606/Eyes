@@ -41,7 +41,8 @@ Frontend (Node 20 or later):
 cd frontend
 npm ci
 npx expo start --web                      # development
-EXPO_PUBLIC_API_URL=https://your-api npx expo export --platform web   # static site in dist/
+EXPO_PUBLIC_API_URL=https://your-api npx expo export --platform web --clear   # static site in dist/; --clear because the address is cached
+npm run test:e2e                          # Playwright in installed Chrome, against a seeded API
 ```
 
 The first gaps can appear only after 24 hours of collected data, because a topic needs a

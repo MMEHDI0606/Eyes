@@ -1,15 +1,6 @@
 import { StyleSheet } from 'react-native';
 
-import { Colors, Fonts, Layout, SovereignColors } from '@/constants/theme';
-
-export const color = {
-  background: SovereignColors.deepSpace,
-  text: SovereignColors.text.primary,
-  secondary: SovereignColors.text.secondary,
-  tertiary: SovereignColors.text.tertiary,
-  link: Colors.dark.neonBlue,
-  line: SovereignColors.glassBorder,
-};
+import { color, Fonts, Layout } from '@/constants/theme';
 
 const font = Fonts?.sans;
 

@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "frontend",
-    "slug": "frontend",
+    "name": "eyes",
+    "slug": "eyes",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "frontend",
+    "scheme": "eyes",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { color, styles } from './styles';
+import { color } from '@/constants/theme';
+import { styles } from './styles';
 
 export interface Column {
   title: string;
