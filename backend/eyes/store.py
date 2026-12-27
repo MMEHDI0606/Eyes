@@ -20,6 +20,11 @@ CREATE TABLE IF NOT EXISTS peaks(
   topic TEXT NOT NULL, day TEXT NOT NULL, authors INTEGER NOT NULL,
   PRIMARY KEY(topic, day));
 
+-- Accounts that used each tag on each of the last seven days, today first, as one
+-- Mastodon server counts them.
+CREATE TABLE IF NOT EXISTS tag_days(
+  topic TEXT PRIMARY KEY, fetched_at TEXT NOT NULL, accounts TEXT NOT NULL);
+
 -- Which buckets ingestion actually ran in. A topic absent from `counts` in an
 -- observed bucket had zero authors; in an unobserved bucket it is unknown.
 CREATE TABLE IF NOT EXISTS observed(
@@ -178,6 +183,19 @@ class Store:
             (topic, str(day - timedelta(days=config.REPEAT_LOOKBACK_DAYS)),
              str(day - timedelta(days=config.REPEAT_AFTER_DAYS)),
              config.REPEAT_SHARE * authors)).fetchone()[0]
+
+    def set_tag_days(self, topic: str, now: datetime, accounts: list[int]) -> None:
+        """Store a tag's daily accounts, and forget tags not asked about in a week."""
+        self.db.execute("DELETE FROM tag_days WHERE fetched_at < ?",
+                        (iso(now - timedelta(days=7)),))
+        self.db.execute("INSERT OR REPLACE INTO tag_days VALUES(?,?,?)",
+                        (topic, iso(now), json.dumps(accounts)))
+
+    def tag_days(self, topic: str, since: str = "") -> list[int] | None:
+        """A tag's daily accounts, today first, when they were fetched at or after `since`."""
+        row = self.db.execute("SELECT accounts FROM tag_days WHERE topic = ? AND fetched_at >= ?",
+                              (topic, since)).fetchone()
+        return json.loads(row["accounts"]) if row else None
 
     def topic_series(self, topic: str, since_bucket: str) -> list[sqlite3.Row]:
         """Rows (bucket, network, authors) for a topic, oldest first."""

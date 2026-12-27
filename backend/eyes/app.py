@@ -74,6 +74,7 @@ async def lifespan(app: FastAPI):
     feed = live.Feed()
 
     async def refresh_live():
+        await live.learn_habits(store, datetime.now(timezone.utc))
         # Shown before the news checks, which can take minutes, and again after them.
         app.state.live = feed.snapshot(store, datetime.now(timezone.utc))
         await feed.work(store, datetime.now(timezone.utc))
@@ -265,6 +266,13 @@ async def method() -> Method:
                               "days back."),
             Parameter(name="repeat_lookback_days", value=c.REPEAT_LOOKBACK_DAYS,
                       meaning="How many days back a topic's busiest windows are kept."),
+            Parameter(name="habit_share", value=c.HABIT_SHARE,
+                      meaning="A tag was in use on an earlier day when the largest Mastodon "
+                              "server counted this share of the accounts of its busiest "
+                              "day of the last seven."),
+            Parameter(name="habit_days", value=c.HABIT_DAYS,
+                      meaning="A tag in use on this many of the six days before today is "
+                              "not rising."),
         ],
         sources=[
             Source(name="Bluesky Jetstream", role="social",
@@ -273,7 +281,8 @@ async def method() -> Method:
             Source(name="Mastodon", role="social",
                    url="https://docs.joinmastodon.org/methods/timelines/",
                    note="Public timelines polled on six instances. This is a sample of "
-                        "Mastodon, not all of it."),
+                        "Mastodon, not all of it. The daily use of a rising tag is read "
+                        "from mastodon.social."),
             Source(name="GDELT DOC 2.0", role="coverage",
                    url="https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/",
                    note="Global online news index, searched for each flagged topic. "

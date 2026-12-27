@@ -63,8 +63,11 @@ def test_posts_become_a_gap_then_a_lag(clock):
         return [CoverageCheck("gdelt", display, "https://search.example/?q=x", now, articles),
                 CoverageCheck("rss", display, "", now, [])]
 
+    async def history(tag):
+        return [0] * 7
+
     def evaluate():
-        return asyncio.run(gaps.evaluate(store, clock.current, check))
+        return asyncio.run(gaps.evaluate(store, clock.current, check, history))
 
     quiet = {"steady": {"bluesky": 60, "mastodon": 8},      # always busy: never a spike
              "rising": {"bluesky": 4}}

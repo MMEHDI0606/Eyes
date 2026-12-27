@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from sqlite3 import Row
 from urllib.parse import urlsplit
 
-from . import baseline, config, coverage, llm
+from . import baseline, config, coverage, ingest_mastodon, llm
 from .models import LAG, NETWORKS, OPEN_GAP
 from .store import Store, iso
 
@@ -15,6 +15,7 @@ MAX_CHECKS = 5  # coverage checks per evaluate call; one can take 40 s when GDEL
 RECHECK_EVERY = timedelta(minutes=30)
 RECHECK_FOR = timedelta(hours=48)
 NOT_FLAGGED = {"sport", "entertainment", "promotion"}
+HISTORY_EVERY = timedelta(hours=1)  # a story can make a habit's tag rise within the day
 
 
 def _outlet(url: str, publisher: str) -> str:
@@ -32,6 +33,26 @@ def left_out(row: Row) -> bool:
     sensitive by their authors, or mostly pictures."""
     return (row["sensitive"] >= config.SENSITIVE_SHARE * row["authors"]
             or row["media"] >= config.MEDIA_SHARE * (row["authors"] - row["sensitive"]))
+
+
+def habit(store: Store, topic: str) -> bool:
+    """Whether the topic's tag is in use every day, by the daily accounts stored for it.
+    A tag with none stored is not taken for one."""
+    days = store.tag_days(topic) or []
+    return any(days) and sum(d >= config.HABIT_SHARE * max(days)
+                             for d in days[1:]) >= config.HABIT_DAYS
+
+
+async def learn_habits(store: Store, topics: list[str], now: datetime, history) -> None:
+    """Fetch and store the daily accounts of each tag that has none newer than
+    HISTORY_EVERY."""
+    for topic in topics:
+        if store.tag_days(topic, iso(now - HISTORY_EVERY)) is None:
+            days = await history(topic)
+            if days is None:
+                break  # the server is not answering: older answers stay in use
+            store.set_tag_days(topic, now, days)
+    store.commit()
 
 
 async def run_check(store: Store, topic: str, display: str, lang: str, now: datetime,
@@ -110,7 +131,8 @@ async def _recheck(store: Store, gap: Row, now: datetime, check) -> int | None:
     return gap["id"]
 
 
-async def evaluate(store: Store, now: datetime, check=coverage.check) -> list[int]:
+async def evaluate(store: Store, now: datetime, check=coverage.check,
+                   history=ingest_mastodon.tag_days) -> list[int]:
     """One detection pass. Returns ids of gaps created or changed."""
     (bucket,) = config.previous_buckets(config.bucket_start(now), 1)
     changed: list[int] = []
@@ -156,6 +178,9 @@ async def evaluate(store: Store, now: datetime, check=coverage.check) -> list[in
     due.sort(key=lambda pair: pair[0])  # longest unchecked first
     store.commit()
 
+    await learn_habits(store, [row["topic"] for row, _ in candidates + retries], now, history)
+    candidates = [c for c in candidates if not habit(store, c[0]["topic"])]
+    retries = [r for r in retries if not habit(store, r[0]["topic"])]
     work = [*((_flag, row, z) for row, z in candidates),
             *((_recheck, gap) for _, gap in due),
             *((_flag, row, z) for row, z in retries)]

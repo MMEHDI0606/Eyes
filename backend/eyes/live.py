@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timedelta
 from sqlite3 import Row
 
-from . import baseline, config, coverage, gaps, llm
+from . import baseline, config, coverage, gaps, ingest_mastodon, llm
 from .api_models import LiveFeed, LiveItem, Sample
 from .models import NETWORKS
 from .store import Store, iso
@@ -45,6 +45,15 @@ def _rising(store: Store, bucket: str) -> list[tuple[Row, float, float]]:
     return out
 
 
+async def learn_habits(store: Store, now: datetime, history=ingest_mastodon.tag_days) -> None:
+    """Fetch the daily use of every rising tag, which the feed needs to leave out the
+    ones in use every day."""
+    current = config.bucket_start(now)
+    await gaps.learn_habits(
+        store, [row["topic"] for bucket in (current, *config.previous_buckets(current, 1))
+                for row, _, _ in _rising(store, bucket)], now, history)
+
+
 def _news(store: Store, topic: str, now: datetime) -> tuple[str, int | None, str | None, bool]:
     """(state, publishers, newest check, whether a check is due) from recent checks."""
     recent = store.coverage_checks(topic, now - CHECK_EVERY)
@@ -70,7 +79,8 @@ def _ranked(store: Store, now: datetime) -> tuple[int, list[tuple[str, Row, floa
     rising: dict[str, tuple[str, Row, float, float]] = {}
     for bucket in (current, window[-1]):
         for row, z, median in _rising(store, bucket):
-            rising.setdefault(row["topic"], (bucket, row, z, median))
+            if not gaps.habit(store, row["topic"]):
+                rising.setdefault(row["topic"], (bucket, row, z, median))
     return have, sorted(rising.values(), key=lambda r: -r[2])[:MAX_ITEMS]
 
 

@@ -54,6 +54,15 @@ are quiet in most hours and so their median is low. The last week does not count
 story that has run for a few days is not taken for a habit, and an open gap is not
 closed by this rule. Both rules can leave out a real story.
 
+Eyes needs weeks of its own counts before that second rule can act, so a third one asks
+the largest Mastodon server, which reports how many of its accounts used a tag on each of
+the last seven days. A topic is not rising when, on five of the six days before today,
+its tag had at least half the accounts of its busiest day of the seven. Daily prompts
+and hobby tags look like that and a new story does not. Tags about long-running wars and
+politics look like that too, so a rise inside one of those is only seen once the tag has
+over twice the accounts of its usual day. When the server does not answer, the topic is
+shown.
+
 ## The daily email
 
 One email a day with four sections of five stories each: censored news, tech updates,

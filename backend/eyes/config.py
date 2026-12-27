@@ -62,6 +62,16 @@ REPEAT_DAYS = _int("REPEAT_DAYS", 2)
 REPEAT_AFTER_DAYS = _int("REPEAT_AFTER_DAYS", 7)
 REPEAT_LOOKBACK_DAYS = _int("REPEAT_LOOKBACK_DAYS", 28)
 
+# A topic is not rising either when its tag is in use every day: on HABIT_DAYS of the six
+# days before today, the largest Mastodon server counted at least HABIT_SHARE of the
+# accounts of the tag's busiest day of the seven. Eyes needs weeks to know this from its
+# own counts, and that server reports it at once. Measured on 22 tags of one day: ten
+# daily prompts and hobby tags had 5 or 6 such days and five stories had 0 to 2. Four
+# tags about wars and politics that are busy every day had 6, so a rise inside one of
+# those is only seen once the tag has over twice the accounts of its usual day.
+HABIT_SHARE = _float("HABIT_SHARE", 0.5)
+HABIT_DAYS = _int("HABIT_DAYS", 5)
+
 # Coverage rule.
 COVERAGE_FLOOR = _int("COVERAGE_FLOOR", 2)  # distinct publishers at or below this = not covered
 COVERAGE_LOOKBACK_HOURS = _int("COVERAGE_LOOKBACK_HOURS", 24)
