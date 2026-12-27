@@ -1,13 +1,16 @@
 import csv
 import io
+import json
 from datetime import datetime, timedelta, timezone
 
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 
-from eyes import config
+from eyes import config, newsletter
 from eyes.app import app
 from eyes.models import Article, CoverageCheck, Mention, OPEN_GAP
-from eyes.store import Store
+from eyes.store import Store, iso
 
 
 def seeded_client() -> tuple[TestClient, int]:
@@ -70,3 +73,79 @@ def test_archive_csv_and_method():
     method = client.get("/api/method").json()
     assert {p["name"]: p["value"] for p in method["parameters"]}["spike_z"] == config.SPIKE_Z
     assert {s["role"] for s in method["sources"]} == {"social", "coverage", "events"}
+
+
+@pytest.fixture
+def mail(monkeypatch):
+    """A client, its store, and the emails the app hands to Resend."""
+    sent = []
+
+    def handle(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "e-1"})
+
+    monkeypatch.setattr(newsletter, "_transport", httpx.MockTransport(handle))
+    monkeypatch.setenv("RESEND_API_KEY", "re_test")
+    monkeypatch.setenv("EYES_NEWSLETTER_FROM", "Eyes <eyes@example.org>")
+    store = app.state.store = Store(":memory:")
+    return TestClient(app), store, sent
+
+
+def test_subscribing_emails_a_link_and_only_the_link_confirms(mail):
+    client, store, sent = mail
+    assert client.post("/api/subscribe", json={"email": " Reader@Example.org "}).status_code == 202
+    assert [e["to"] for e in sent] == [["reader@example.org"]]
+    token = store.subscriber("reader@example.org")["token"]
+    assert f"/subscribe?confirm={token}" in sent[0]["html"]
+    assert store.confirmed_subscribers() == []
+
+    assert client.post("/api/subscribe/confirm?token=wrong").status_code == 404
+    assert client.post(f"/api/subscribe/confirm?token={token}").status_code == 204
+    assert client.post(f"/api/subscribe/confirm?token={token}").status_code == 204
+    assert [r["email"] for r in store.confirmed_subscribers()] == ["reader@example.org"]
+
+    assert client.post(f"/api/unsubscribe?token={token}").status_code == 204
+    assert client.post(f"/api/unsubscribe?token={token}").status_code == 204
+    assert store.subscriber("reader@example.org") is None
+
+
+def test_subscribing_twice_does_not_email_twice_or_tell_who_is_subscribed(mail):
+    client, store, sent = mail
+    for _ in range(2):
+        assert client.post("/api/subscribe", json={"email": "a@example.org"}).status_code == 202
+    assert len(sent) == 1
+    store.confirm_subscriber(store.subscriber("a@example.org")["token"], datetime.now(timezone.utc))
+    store.db.execute("UPDATE subscribers SET asked_at = '2026-01-01T00:00:00Z'")
+    assert client.post("/api/subscribe", json={"email": "a@example.org"}).status_code == 202
+    assert len(sent) == 1
+
+
+def test_unanswered_sign_up_is_asked_again_after_an_hour_with_the_same_link(mail):
+    client, store, sent = mail
+    client.post("/api/subscribe", json={"email": "a@example.org"})
+    token = store.subscriber("a@example.org")["token"]
+    store.db.execute("UPDATE subscribers SET asked_at = ?",
+                     (iso(datetime.now(timezone.utc) - timedelta(hours=2)),))
+    assert client.post("/api/subscribe", json={"email": "a@example.org"}).status_code == 202
+    assert len(sent) == 2 and f"confirm={token}" in sent[1]["html"]
+
+
+def test_sign_ups_are_refused_when_wrong_too_many_or_not_set_up(mail, monkeypatch):
+    client, store, sent = mail
+    for bad in ("", "reader", "a@b", "a b@example.org", "a@example.org\nBcc: x@example.org"):
+        assert client.post("/api/subscribe", json={"email": bad}).status_code == 422
+    now = datetime.now(timezone.utc)
+    for n in range(40):
+        store.ask_subscriber(f"{n}@example.org", f"token-{n}", now)
+    assert client.post("/api/subscribe", json={"email": "late@example.org"}).status_code == 429
+    monkeypatch.delenv("RESEND_API_KEY")
+    assert client.post("/api/subscribe", json={"email": "a@example.org"}).status_code == 503
+    assert sent == [] and store.subscriber("late@example.org") is None
+
+
+def test_sign_up_is_not_recorded_when_the_email_cannot_be_sent(mail, monkeypatch):
+    client, store, _ = mail
+    monkeypatch.setattr(newsletter, "_transport",
+                        httpx.MockTransport(lambda request: httpx.Response(403)))
+    assert client.post("/api/subscribe", json={"email": "a@example.org"}).status_code == 502
+    assert store.subscriber("a@example.org") is None

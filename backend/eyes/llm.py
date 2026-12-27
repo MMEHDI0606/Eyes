@@ -178,3 +178,24 @@ async def brief(topics: list[dict]) -> str | None:
         "their claims, never as fact. Do not say or guess why coverage is missing. Take no "
         "side and add nothing that is not in the data. Answer with the sentences only.",
         {"topics": topics}, 300)
+
+
+async def pick(titles: list[str], count: int, section: str) -> list[int] | None:
+    """Positions in `titles` of the headlines to show, most important first."""
+    if len(titles) <= count:
+        return list(range(len(titles)))
+    answer = await _ask(
+        f"The posts are numbered news headlines. Choose the {count} that matter most to a "
+        f"general reader of a '{section}' news section. Each must be about a different "
+        "story and belong in that section. Prefer news over opinion, reviews, live blogs, "
+        "offers, entertainment and celebrity stories. Answer with only a JSON array of their "
+        "numbers, most important first.",
+        {"posts": [f"{n}: {t}" for n, t in enumerate(titles)]}, 100)
+    if answer is None:
+        return None
+    try:
+        out = json.loads(answer[answer.index("["):answer.rindex("]") + 1])
+    except ValueError:
+        out = []
+    chosen = list(dict.fromkeys(n for n in out if type(n) is int and 0 <= n < len(titles)))
+    return chosen[:count] or None

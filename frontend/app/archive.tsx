@@ -20,7 +20,7 @@ export default function ArchiveScreen() {
         <Text role="heading" aria-level={1} style={styles.h1}>
           Archive
         </Text>
-        <Text style={styles.body}>
+        <Text style={styles.lede}>
           Every topic that has been flagged, newest first, whether or not coverage followed.
         </Text>
         <ExternalLink
@@ -61,7 +61,7 @@ function Gaps({ gaps }: { gaps: GapSummary[] }) {
         rows={newestFirst.map((g) => ({
           key: String(g.id),
           cells: [
-            <Link key="topic" href={{ pathname: '/gap', params: { id: g.id } }} style={[styles.link, { alignSelf: 'flex-start' }]}>
+            <Link key="topic" href={{ pathname: '/gap', params: { id: g.id } }} style={[styles.denseLink, { alignSelf: 'flex-start' }]}>
               {g.display}
             </Link>,
             stateName(g.state),

@@ -36,13 +36,46 @@ The home page shows what is happening now, in panels that refresh on their own:
   coverage gap; it becomes one only through the rule above.
 - **Coverage gaps.** The open gaps.
 - **News wire.** The newest headlines from the publisher feeds.
-- **World events.** Earthquakes (USGS), disaster alerts (GDACS), natural events (NASA
+- **World events.** A world map with the earthquakes and disaster alerts that report a
+  position, and under it the list: earthquakes (USGS), disaster alerts (GDACS), natural events (NASA
   EONET), disease outbreak news (WHO) and drops in internet connectivity by country
   (IODA), as those sources report them. They are not used in scoring.
 - **Sources.** Whether each source answered, and when.
 
 A topic is left out of the feed and is not flagged when 30% or more of its authors
 marked their own posts as sensitive, and such posts are never shown.
+
+## The daily email
+
+One email a day with four sections of five stories each: censored news, tech updates,
+world, and business and economy. Headlines and the text under them are the publishers'
+own; a model, when one is configured, only chooses which to show.
+
+The first section starts with the public affairs topics of the last day that no outlet
+Eyes checks has covered. A topic can lack coverage for many reasons, and Eyes does not
+claim to know which. The rest of the section is reporting from outlets that a government
+has blocked or outlawed:
+
+| Outlet | What was done | Source |
+|---|---|---|
+| Meduza | Blocked in Russia in 2022, declared undesirable in 2023 | [CPJ](https://cpj.org/2023/01/russian-authorities-outlaw-independent-outlet-meduza/) |
+| The Moscow Times | Declared undesirable in Russia in July 2024 | [Meduza](https://meduza.io/en/news/2024/07/10/russia-bans-the-moscow-times-as-undesirable-organization) |
+| Iran International | Declared a terrorist organisation by Iran in 2022 | [RFE/RL](https://www.rferl.org/a/iran-international-terrorist-organization/32122561.html) |
+| Mada Masr | Blocked in Egypt since 2017 | [CPJ](https://cpj.org/2017/05/egypt-blocks-access-to-21-news-websites/) |
+| The Irrawaddy | Licence revoked and banned in Myanmar in 2022 | [IFJ](https://ifj.org/media-centre/news/detail/article/myanmar-junta-bans-the-irrawaddy) |
+| Myanmar Now | Licence revoked in Myanmar in 2021 | [CPJ](https://cpj.org/2021/03/myanmar-military-raids-newsrooms-revokes-5-media-outlets-licenses/) |
+| China Digital Times | Blocked in China | [GreatFire](https://en.greatfire.org/chinadigitaltimes.net) |
+
+Readers sign up on the Newsletter page. An address gets issues only after its owner
+presses the link in a confirmation email, and every issue has a link that unsubscribes
+at once. Addresses are stored in the SQLite file and nowhere else. Emails go out through
+[Resend](https://resend.com); a key that can only send is enough.
+
+```
+python -m eyes.newsletter issue.html      # write today's issue to a file
+python -m eyes.newsletter --to ADDRESS    # send it to one address, to check it
+python -m eyes.newsletter --send          # send it to every confirmed reader, once a day
+```
 
 ## Run it
 
@@ -79,6 +112,9 @@ baseline before it can be scored.
 | `EYES_LLM_URL`, `EYES_LLM_MODEL` | Optional. Your own OpenAI-compatible model server, asked when Gemini is not set or does not answer. The URL ends in `/v1`. `EYES_LLM_KEY` if the server wants one. For more servers, or more models on one server, repeat the three names ending in `_2`, `_3` and so on; they are asked in that order, and servers sharing a host take turns so keys on one host wear evenly. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional. Workers AI, asked last. |
 | `EYES_LLM_DAILY_CALLS` | Model requests allowed per UTC day, default 1000, so a free tier is not overrun. |
+| `RESEND_API_KEY`, `EYES_NEWSLETTER_FROM` | Optional. Turn on the daily email and its sign-up. The sender looks like `Eyes <eyes@example.org>`, on a domain verified in Resend. |
+| `EYES_NEWSLETTER_HOUR` | UTC hour from which the API sends the day's issue by itself, for example `6`. Unset, issues are sent only by the command. |
+| `EYES_SITE_URL`, `EYES_PUBLIC_API_URL` | Where readers reach the site and the API, for the links in emails. |
 | `EXPO_PUBLIC_API_URL` | API address baked into the web build. |
 
 A model is used to label topics (sport, entertainment and promotion are not flagged),
@@ -112,6 +148,7 @@ checks `EYES_LLM_KEY` in front of it.
 - `GET /api/live` returns the topics rising now with their news check, posts and summaries.
 - `GET /api/wire?limit=N` returns the newest headlines from the publisher feeds.
 - `GET /api/events?kind=earthquake|disaster|outbreak|internet_outage` returns world events and the state of each event source.
+- `POST /api/subscribe` with `{"email": "..."}` emails a confirmation link. `POST /api/subscribe/confirm?token=T` confirms the address and `POST /api/unsubscribe?token=T` removes it.
 
 ## Known limits
 
@@ -134,6 +171,7 @@ Social data: Bluesky Jetstream and public Mastodon timelines. News baselines: th
 Project (gdeltproject.org) and publisher RSS feeds. World events: USGS, GDACS, NASA
 EONET, WHO and IODA (Georgia Tech), the open feeds that World Monitor also reads. The feed list in
 `backend/eyes/feeds.json` is derived from the World Monitor news catalog
-(github.com/koala73/worldmonitor, AGPL-3.0-only).
+(github.com/koala73/worldmonitor, AGPL-3.0-only). The coastlines on the map are from
+Natural Earth (naturalearthdata.com, public domain).
 
 Eyes is licensed under the GNU Affero General Public License v3.0. See `LICENSE`.

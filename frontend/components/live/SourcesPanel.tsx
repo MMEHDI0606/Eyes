@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ExternalLink } from '@/components/external-link';
-import { styles, wrap } from '@/components/gaps/styles';
+import { styles, tinted, wrap } from '@/components/gaps/styles';
 import { color } from '@/constants/theme';
 import type { Events, GapList, Loaded, Wire } from '@/lib/api';
 import { ago, count, ingestionText, networkName } from '@/lib/format';
@@ -15,12 +15,7 @@ interface Row {
   state: State;
   detail: string;
 }
-
-const TINT: Record<State, string> = {
-  OK: color.ok,
-  'Not OK': color.problem,
-  'No data yet': color.secondary,
-};
+const TINT: Record<State, string> = { OK: color.ok, 'Not OK': color.problem, 'No data yet': color.attention };
 
 interface Props {
   gaps: Loaded<GapList>;
@@ -41,12 +36,12 @@ export function SourcesPanel({ gaps, wire, events, now }: Props) {
     <Panel
       id="sources"
       title="Sources"
+      about="Whether each place Eyes reads from is answering."
       count={list.length > 0 ? `${list.filter((r) => r.state === 'OK').length} of ${list.length} OK` : undefined}
       updatedAt={gaps.data?.generated_at}
       now={now}
       error={parts.find((p) => p.load.error)?.load.error}
-      retry={() => parts.forEach((p) => p.load.retry())}
-      tall>
+      retry={() => parts.forEach((p) => p.load.retry())}>
       {list.length === 0 ? undefined : (
         <View>
           <View role="list" aria-label="Data sources">
@@ -63,7 +58,7 @@ export function SourcesPanel({ gaps, wire, events, now }: Props) {
                   ) : (
                     <Text style={[styles.dense, local.name]}>{r.name}</Text>
                   )}
-                  <Text style={[styles.dense, local.state, { color: TINT[r.state] }]}>{r.state}</Text>
+                  <Text style={[styles.tag, tinted(TINT[r.state]), local.state]}>{r.state}</Text>
                 </View>
                 <Text style={styles.small}>{r.detail}</Text>
               </View>
@@ -116,5 +111,5 @@ function eventRows({ sources }: Events, now: string): Row[] {
 
 const local = StyleSheet.create({
   name: { color: color.text },
-  state: { marginLeft: 'auto', fontWeight: '600' },
+  state: { marginLeft: 'auto', alignSelf: 'center' },
 });

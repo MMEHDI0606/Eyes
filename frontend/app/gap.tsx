@@ -75,7 +75,7 @@ function Evidence({ detail }: { detail: GapDetail }) {
           {gap.display}
         </Text>
         <Text style={styles.tag}>{stateName(gap.state)}</Text>
-        {gap.summary && <Text style={styles.body}>{gap.summary}</Text>}
+        {gap.summary && <Text style={styles.lede}>{gap.summary}</Text>}
         <Facts items={facts} />
       </View>
       <View style={styles.section}>

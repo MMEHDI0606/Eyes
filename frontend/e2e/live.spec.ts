@@ -198,6 +198,26 @@ test('18. World events are listed and filter by kind', async ({ page }) => {
   await expect(items).toHaveCount(4);
 });
 
+test('18. Events with a position are marked on the map, and a pressed mark is named', async ({ page }) => {
+  await page.goto('/');
+  const events = panel(page, 'World events');
+  await expect(events.getByRole('img', { name: 'World map with 2 events marked' })).toBeVisible();
+  await expect(events.getByRole('link', { name: 'Flood in Example Valley' })).toHaveCount(1);
+  await events.locator('svg circle').last().click();
+  await expect(events.getByRole('link', { name: 'Flood in Example Valley' })).toHaveCount(2);
+  await chip(page, 'World events', 'Outbreaks').click();
+  await expect(events.getByRole('img', { name: 'World map with 0 events marked' })).toBeVisible();
+  await expect(events.getByRole('link', { name: 'Flood in Example Valley' })).toHaveCount(0);
+});
+
+test('18. The overview counts what the panels hold', async ({ page }) => {
+  await page.goto('/');
+  const overview = page.locator('#overview');
+  for (const text of ['6Topics rising', '3Open coverage gaps', '4World events', '128/131News feeds answering']) {
+    await expect(overview.getByText(text.replace(/^[\d/]+/, ''), { exact: true }).locator('..')).toHaveText(text);
+  }
+});
+
 test('19. Sources panel shows the state of every source', async ({ page }) => {
   await page.goto('/');
   const sources = panel(page, 'Sources');

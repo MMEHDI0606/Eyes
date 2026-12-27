@@ -25,7 +25,7 @@ export function Table({ label, columns, rows, minWidth }: Props) {
         <View role="row" style={local.row}>
           {columns.map((c) => (
             <View role="columnheader" key={c.title} style={[local.cell, { flex: c.flex }]}>
-              <Text style={[styles.small, c.numeric && local.numeric]}>{c.title}</Text>
+              <Text style={[styles.data, c.numeric && local.numeric]}>{c.title}</Text>
             </View>
           ))}
         </View>
@@ -34,7 +34,7 @@ export function Table({ label, columns, rows, minWidth }: Props) {
             {cells.map((cell, i) => (
               <View role="cell" key={columns[i].title} style={[local.cell, { flex: columns[i].flex }]}>
                 {typeof cell === 'string' ? (
-                  <Text style={[styles.body, local.text, columns[i].numeric && local.numeric]}>{cell}</Text>
+                  <Text style={[styles.dense, columns[i].numeric && local.numeric]}>{cell}</Text>
                 ) : (
                   cell
                 )}
@@ -50,7 +50,6 @@ export function Table({ label, columns, rows, minWidth }: Props) {
 const local = StyleSheet.create({
   fill: { flexGrow: 1 },
   row: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: color.line },
-  cell: { paddingVertical: 8, paddingRight: 16, minWidth: 0 },
-  text: { fontSize: 15 },
+  cell: { paddingVertical: 12, paddingRight: 16, minWidth: 0 },
   numeric: { textAlign: 'right', fontVariant: ['tabular-nums'] },
 });

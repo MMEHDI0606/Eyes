@@ -63,6 +63,17 @@ for (const [name, url] of PAGES) {
     await expect(page.getByText('Loading…')).toHaveCount(0);
   });
 
+  test(`12. ${name} page links back to the portfolio in the same tab`, async ({ page }) => {
+    await open(page, await url(page));
+    for (const link of [
+      page.getByRole('banner').getByRole('link', { name: 'Mehdi Alvi' }),
+      page.getByRole('contentinfo').getByRole('link', { name: 'Back to the portfolio' }),
+    ]) {
+      await expect(link).toHaveAttribute('href', 'https://www.mehdisdone.dev');
+      await expect(link).not.toHaveAttribute('target', '_blank');
+    }
+  });
+
   test(`11. ${name} page does not scroll sideways`, async ({ page }) => {
     await open(page, await url(page));
     // The page scrolls inside a container, so every wide element is checked, not just the document.
