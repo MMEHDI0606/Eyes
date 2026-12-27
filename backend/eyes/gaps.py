@@ -14,7 +14,7 @@ log = logging.getLogger("eyes.gaps")
 MAX_CHECKS = 5  # coverage checks per evaluate call; one can take 40 s when GDELT is busy
 RECHECK_EVERY = timedelta(minutes=30)
 RECHECK_FOR = timedelta(hours=48)
-NOT_FLAGGED = {"sport", "entertainment", "promotion"}
+FLAGGED = "public_affairs"  # the label a topic needs from the model to be flagged
 HISTORY_EVERY = timedelta(hours=1)  # a story can make a habit's tag rise within the day
 
 
@@ -99,14 +99,17 @@ async def _enrich(store: Store, gap_id: int, topic: str, display: str, lang: str
         store.update_gap(gap_id, summary=summary)
 
 
-async def _flag(store: Store, row: Row, z: float, now: datetime, check) -> int | None:
+async def _flag(store: Store, row: Row, z: float, large: bool, now: datetime,
+                check) -> int | None:
+    """`large` is whether the topic passes the spike rule with MIN_AUTHORS."""
     topic, display, lang = row["topic"], row["display"], row["lang"]
     publishers, reachable, _ = await run_check(store, topic, display, lang, now, check)
     if publishers > config.COVERAGE_FLOOR or not reachable:
         return None
     samples = store.samples_for(topic)
     topic_class = await llm.classify(display, [s["text"] for s in samples]) if samples else None
-    if topic_class in NOT_FLAGGED:
+    # Without a label a large topic is still flagged, so Eyes works with no model.
+    if topic_class != FLAGGED and (topic_class or not large):
         return None
     gap_id = store.insert_gap(
         topic=topic, display=display, lang=lang, state=OPEN_GAP, flagged_at=now, robust_z=z,
@@ -139,14 +142,14 @@ async def evaluate(store: Store, now: datetime, check=coverage.check,
     spiking: set[str] = set()
     # Most active first, as bucket_topics sorts. Topics whose recent check could not
     # reach every source wait behind all other work so they cannot use up every call.
-    candidates: list[tuple[Row, float]] = []
-    retries: list[tuple[Row, float]] = []
+    candidates: list[tuple[Row, float, bool]] = []
+    retries: list[tuple[Row, float, bool]] = []
     for row in store.bucket_topics(bucket):
-        if row["authors"] < config.MIN_AUTHORS:
+        if row["authors"] < config.LOW_MIN_AUTHORS:
             break
         if left_out(row):
             continue
-        is_spiking, z = baseline.spiking(store, row["topic"], bucket)
+        is_spiking, z = baseline.spiking(store, row["topic"], bucket, config.LOW_MIN_AUTHORS)
         if not is_spiking:
             continue
         spiking.add(row["topic"])
@@ -158,7 +161,8 @@ async def evaluate(store: Store, now: datetime, check=coverage.check,
         elif store.busy_days(row["topic"], bucket, row["authors"]) < config.REPEAT_DAYS:
             recent = store.coverage_checks(row["topic"], now - RECHECK_EVERY)
             if not _settled(recent):
-                (retries if recent else candidates).append((row, z))
+                large = baseline.spiking(store, row["topic"], bucket)[0]
+                (retries if recent else candidates).append((row, z, large))
 
     # Missing ingestion data is not evidence that a spike ended.
     if store.observed_buckets(bucket).get(bucket, set()).issuperset(NETWORKS):
@@ -178,12 +182,12 @@ async def evaluate(store: Store, now: datetime, check=coverage.check,
     due.sort(key=lambda pair: pair[0])  # longest unchecked first
     store.commit()
 
-    await learn_habits(store, [row["topic"] for row, _ in candidates + retries], now, history)
+    await learn_habits(store, [c[0]["topic"] for c in candidates + retries], now, history)
     candidates = [c for c in candidates if not habit(store, c[0]["topic"])]
     retries = [r for r in retries if not habit(store, r[0]["topic"])]
-    work = [*((_flag, row, z) for row, z in candidates),
+    work = [*((_flag, *c) for c in candidates),
             *((_recheck, gap) for _, gap in due),
-            *((_flag, row, z) for row, z in retries)]
+            *((_flag, *r) for r in retries)]
     for step, *args in work[:MAX_CHECKS]:
         gap_id = await step(store, *args, now, check)
         if gap_id is not None:

@@ -36,6 +36,13 @@ export default function MethodScreen() {
           number of publishers have covered it in the last 24 hours.
         </Text>
         <Text style={[styles.body, column]}>
+          A language model reads sample posts of each such topic and labels what they are about. Only a
+          topic labelled as public affairs is flagged: politics, government, conflict, protest, rights,
+          disasters, health and the economy. With that label a topic is flagged from fewer authors, and
+          both numbers are listed under the parameters below. The label can be wrong, so a real story
+          can be left out and another topic let in.
+        </Text>
+        <Text style={[styles.body, column]}>
           The recent normal is the median number of authors per window over the previous 7 days. How far
           a window stands above it is measured against the median absolute deviation (MAD), the typical
           distance of a window from that median. The result is the robust score shown with each topic.
@@ -56,6 +63,7 @@ export default function MethodScreen() {
           The live feed shows a topic while its counting window is still filling. Its distinct authors so
           far are compared with the topic’s usual full window, so a topic appears here before it can be
           recorded as a coverage gap. A topic on the live feed is rising; it is not yet a coverage gap.
+          The feed opens on the topics labelled as public affairs, and All shows every rising topic.
           The news wire and world events panels show what publishers and public agencies are reporting, as
           they report it. They are not used in scoring. Headlines in other languages are translated to
           English by a language model, which can be wrong, and the original headline is shown with each

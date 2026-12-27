@@ -131,21 +131,30 @@ class Feed:
 
         self._described = {t: d for t, d in self._described.items()
                            if d[0] > now - DESCRIBE_EVERY}
-        new = [row for _, row, _, _ in ranked if row["topic"] not in self._described
-               and _news(store, row["topic"], now)[0] == "not_covered"]
+        # Every checked topic gets a class. One the news has not covered comes first, and
+        # also gets a summary and translations.
+        news = {row["topic"]: _news(store, row["topic"], now)[0] for _, row, _, _ in ranked}
+        new = sorted((row for _, row, _, _ in ranked if row["topic"] not in self._described
+                      and news[row["topic"]] != "pending"),
+                     key=lambda row: news[row["topic"]] != "not_covered")
         for row in new[:MAX_DESCRIBED]:
             texts = [s["text"] for s in store.samples_for(row["topic"])]
             if not texts:
                 continue
-            topic_class = await llm.classify(row["display"], texts)
-            summary = await llm.summarize(row["display"], texts)
-            await gaps.translate_samples(store, row["topic"], row["lang"])
+            answer = topic_class = await llm.classify(row["display"], texts)
+            summary = None
+            if news[row["topic"]] == "not_covered":
+                answer = summary = await llm.summarize(row["display"], texts)
+                await gaps.translate_samples(store, row["topic"], row["lang"])
             # Without an answer the topic is asked about again after RETRY_EVERY.
-            asked = now if summary else now - DESCRIBE_EVERY + RETRY_EVERY
+            asked = now if answer else now - DESCRIBE_EVERY + RETRY_EVERY
             self._described[row["topic"]] = (asked, topic_class, summary)
 
-        items = self.snapshot(store, now).items[:BRIEF_TOPICS]
-        if items and (self._brief is None or self._brief[0] <= now - BRIEF_EVERY):
+        items = [i for i in self.snapshot(store, now).items
+                 if i.topic_class == gaps.FLAGGED][:BRIEF_TOPICS]
+        if not items:
+            self._brief = None  # a brief of topics that have left is not kept
+        elif self._brief is None or self._brief[0] <= now - BRIEF_EVERY:
             self._brief = (now, await llm.brief([
                 {"hashtag": i.display, "authors": i.authors, "news": i.news,
                  "posts": [p.text for p in i.posts[:3]]} for i in items]))

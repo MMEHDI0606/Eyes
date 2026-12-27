@@ -29,6 +29,10 @@ MIN_BASELINE_WINDOWS = _int("MIN_BASELINE_WINDOWS", 24)
 SPIKE_Z = _float("SPIKE_Z", 3.5)
 CONSECUTIVE_WINDOWS = _int("CONSECUTIVE_WINDOWS", 2)
 MIN_AUTHORS = _int("MIN_AUTHORS", 30)  # distinct authors per bucket, summed over networks
+# A topic with fewer authors than MIN_AUTHORS passes the spike rule from this many, and is
+# then flagged only with the label the model must give it (gaps.FLAGGED). Measured on one
+# day of live data: 9 topics passed with 30 authors and 10 more with 15 to 29.
+LOW_MIN_AUTHORS = _int("LOW_MIN_AUTHORS", 15)
 NETWORKS_REQUIRED = _int("NETWORKS_REQUIRED", 2)
 MIN_AUTHORS_PER_NETWORK = _int("MIN_AUTHORS_PER_NETWORK", 3)  # to count a network as present
 

@@ -68,6 +68,14 @@ def test_not_a_spike(prev, last):
     assert baseline.spiking(s, "tag", LAST)[0] is False
 
 
+def test_spike_with_a_lower_author_minimum():
+    s = seeded()
+    put(s, PREV, 20, 5)
+    put(s, LAST, 60, 10)
+    assert baseline.spiking(s, "tag", LAST, 25) == (True, 70.0)
+    assert baseline.spiking(s, "tag", LAST, 26)[0] is False
+
+
 def test_steady_busy_topic_is_not_a_spike():
     s = seeded()
     for b in [*config.previous_buckets(LAST, 48), LAST]:
