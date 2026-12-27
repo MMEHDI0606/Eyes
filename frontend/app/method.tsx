@@ -16,6 +16,7 @@ const LIMITS = [
   'A hashtag that is not in Latin script is searched in the news by its English name. Where none is found, as with most slogans, it cannot be checked and is not flagged.',
   'The posts shown are unverified.',
   'A topic is left out when a set share of its authors marked their own posts as sensitive; the share is listed under the parameters below. Posts that are not marked can still contain images you would not choose to see.',
+  'A topic is also left out when most of its authors attached a picture, and when it was already as busy on two days a week or more ago, as tags used every day or every week are. Either rule can leave out a real story; the numbers are listed under the parameters below.',
 ];
 
 export default function MethodScreen() {

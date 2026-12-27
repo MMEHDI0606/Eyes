@@ -204,3 +204,32 @@ def test_topic_mostly_marked_sensitive_by_its_authors_is_not_flagged(store):
         store.upsert_count(b, "bluesky", "tag", "#tag", "en", 40, 30)
     check = Check()
     assert asyncio.run(gaps.evaluate(store, NOW, check)) == [] and check.calls == []
+
+
+def test_topic_whose_posts_are_mostly_pictures_is_not_flagged(store):
+    for b in config.previous_buckets(config.bucket_start(NOW), 2):
+        store.upsert_count(b, "bluesky", "tag", "#tag", "en", 40, 0, 34)
+    check = Check()
+    assert evaluate(store, NOW, check) == [] and check.calls == []
+
+
+def busy_before(store, days):
+    for d in days:
+        store.upsert_count(config.bucket_start(NOW - d * 24 * HOUR), "bluesky", "tag", "#tag",
+                           "en", 30)
+    store.record_peaks("")
+
+
+@pytest.mark.parametrize("days, flagged", [((7,), 1), ((1, 2, 6), 1), ((7, 14), 0)])
+def test_topic_as_busy_on_two_days_a_week_or_more_ago_is_not_flagged(store, days, flagged):
+    busy_before(store, days)
+    assert len(evaluate(store, NOW, Check())) == flagged
+
+
+def test_open_gap_goes_on_when_its_topic_was_as_busy_before(store):
+    (gid,) = evaluate(store, NOW, Check())
+    busy_before(store, (7, 14))
+    spike(store, NOW + HOUR)
+    observe(store, config.bucket_start(NOW))
+    assert evaluate(store, NOW + HOUR, Check()) == [gid]
+    assert store.get_gap(gid)["spike_ended_at"] is None and len(store.list_gaps()) == 1

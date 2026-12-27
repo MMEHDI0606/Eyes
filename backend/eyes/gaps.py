@@ -27,6 +27,13 @@ def outlets(articles: list[dict]) -> int:
     return len({_outlet(a["url"], a["publisher"]) for a in articles})
 
 
+def left_out(row: Row) -> bool:
+    """Whether a topic is neither shown nor flagged for what its posts are: many marked
+    sensitive by their authors, or mostly pictures."""
+    return (row["sensitive"] >= config.SENSITIVE_SHARE * row["authors"]
+            or row["media"] >= config.MEDIA_SHARE * (row["authors"] - row["sensitive"]))
+
+
 async def run_check(store: Store, topic: str, display: str, lang: str, now: datetime,
                  check) -> tuple[int, bool, datetime | None]:
     """Run and store a coverage check: (publishers, every source reachable, when the
@@ -115,7 +122,7 @@ async def evaluate(store: Store, now: datetime, check=coverage.check) -> list[in
     for row in store.bucket_topics(bucket):
         if row["authors"] < config.MIN_AUTHORS:
             break
-        if row["sensitive"] >= config.SENSITIVE_SHARE * row["authors"]:
+        if left_out(row):
             continue
         is_spiking, z = baseline.spiking(store, row["topic"], bucket)
         if not is_spiking:
@@ -126,7 +133,7 @@ async def evaluate(store: Store, now: datetime, check=coverage.check) -> list[in
             store.update_gap(gap["id"], robust_z=z, authors=row["authors"],
                              networks=json.loads(row["by_network"]), updated_at=now)
             changed.append(gap["id"])
-        else:
+        elif store.busy_days(row["topic"], bucket, row["authors"]) < config.REPEAT_DAYS:
             recent = store.coverage_checks(row["topic"], now - RECHECK_EVERY)
             if not _settled(recent):
                 (retries if recent else candidates).append((row, z))
