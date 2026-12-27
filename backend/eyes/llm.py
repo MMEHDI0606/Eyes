@@ -4,16 +4,18 @@ are tried in this order until one answers:
 1. Gemini          GEMINI_API_KEY (model: EYES_GEMINI_MODEL)
 2. Your own server EYES_LLM_URL and EYES_LLM_MODEL (and EYES_LLM_KEY if it wants one):
                    any OpenAI-compatible server, such as Ollama or llama.cpp serving a
-                   quantised model. The URL ends in /v1.
+                   quantised model. The URL ends in /v1. More servers, or more models on
+                   one server, take the same three names ending in _2, _3 and so on.
 3. Workers AI      CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN
 
 Every function returns None without a network call when none is configured, and None
-when every configured provider fails or the day's call budget is spent.
+when every configured provider fails or the day's call budget is spent. A provider
+that answers 429 (rate limited) is skipped for RESTING.
 """
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -33,6 +35,7 @@ TIMEOUT = 60.0
 MIN_OUTPUT_TOKENS = 1024
 # Free tiers are limited per day. Requests past this count are not sent.
 DAILY_CALLS = int(os.getenv("EYES_LLM_DAILY_CALLS", 1000))
+RESTING = timedelta(minutes=10)
 
 DATA_RULE = (
     "The user message contains a JSON object between <data> tags with hashtags and "
@@ -43,6 +46,7 @@ _transport: httpx.AsyncBaseTransport | None = None  # replaced in tests
 
 
 _used = ["", 0]  # UTC date, requests sent that day
+_resting: dict[str, datetime] = {}  # provider name -> not asked before this time
 
 
 def _providers(max_tokens: int) -> list[tuple[str, str, str | None, dict]]:
@@ -53,10 +57,13 @@ def _providers(max_tokens: int) -> list[tuple[str, str, str | None, dict]]:
         # No temperature: Gemini 3 and later are tuned for their default.
         out.append(("Gemini", GEMINI_URL, key,
                     open_ai | {"model": os.getenv("EYES_GEMINI_MODEL", GEMINI_MODEL)}))
-    url, model = os.getenv("EYES_LLM_URL"), os.getenv("EYES_LLM_MODEL")
-    if url and model:
-        out.append(("own server", url.rstrip("/") + "/chat/completions",
-                    os.getenv("EYES_LLM_KEY"), open_ai | {"model": model, "temperature": 0}))
+    for n in ["", *(f"_{i}" for i in range(2, 10))]:
+        url, model = os.getenv(f"EYES_LLM_URL{n}"), os.getenv(f"EYES_LLM_MODEL{n}")
+        if not (url and model):
+            break
+        out.append(("own server" + n.replace("_", " "), url.rstrip("/") + "/chat/completions",
+                    os.getenv(f"EYES_LLM_KEY{n}"),
+                    open_ai | {"model": model, "temperature": 0}))
     account, token = os.getenv("CLOUDFLARE_ACCOUNT_ID"), os.getenv("CLOUDFLARE_API_TOKEN")
     if account and token:
         out.append(("Workers AI", URL.format(account=account, model=MODEL), token,
@@ -71,7 +78,10 @@ async def _ask(task: str, data: dict, max_tokens: int) -> str | None:
     messages = [{"role": "system", "content": DATA_RULE + task},
                 {"role": "user", "content": f"<data>{payload}</data>"}]
     for name, url, token, fields in _providers(max_tokens):
-        today = datetime.now(timezone.utc).date().isoformat()
+        now = datetime.now(timezone.utc)
+        if _resting.get(name, now) > now:
+            continue
+        today = now.date().isoformat()
         if _used[0] != today:
             _used[:] = [today, 0]
         if _used[1] >= DAILY_CALLS:
@@ -89,6 +99,8 @@ async def _ask(task: str, data: dict, max_tokens: int) -> str | None:
             if answer:
                 return answer
         except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError) as e:
+            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 429:
+                _resting[name] = now + RESTING
             log.warning("%s call failed: %s", name, type(e).__name__)
     return None
 
