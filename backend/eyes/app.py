@@ -251,6 +251,20 @@ async def method() -> Method:
             Parameter(name="sensitive_share", value=c.SENSITIVE_SHARE,
                       meaning="A topic is left out when this share of its authors marked "
                               "their own posts as sensitive."),
+            Parameter(name="media_share", value=c.MEDIA_SHARE,
+                      meaning="A topic is left out when this share of its authors attached "
+                              "a picture or video."),
+            Parameter(name="repeat_share", value=c.REPEAT_SHARE,
+                      meaning="A topic was as busy on an earlier day when its busiest "
+                              "window that day had this share of its authors now."),
+            Parameter(name="repeat_days", value=c.REPEAT_DAYS,
+                      meaning="A topic that was as busy on this many earlier days is not "
+                              "rising."),
+            Parameter(name="repeat_after_days", value=c.REPEAT_AFTER_DAYS,
+                      meaning="Earlier days count only when they are at least this many "
+                              "days back."),
+            Parameter(name="repeat_lookback_days", value=c.REPEAT_LOOKBACK_DAYS,
+                      meaning="How many days back a topic's busiest windows are kept."),
         ],
         sources=[
             Source(name="Bluesky Jetstream", role="social",

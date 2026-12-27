@@ -50,8 +50,8 @@ def test_distinct_authors_per_network(store):
         c.add(m)
     c.flush(T0)
     b = config.bucket_start(T0)
-    assert rows(store, "counts") == [(b, "bluesky", "tag", "#tag", "en", 2, 0),
-                                     (b, "mastodon", "tag", "#tag", "en", 1, 0)]
+    assert rows(store, "counts") == [(b, "bluesky", "tag", "#tag", "en", 2, 0, 0),
+                                     (b, "mastodon", "tag", "#tag", "en", 1, 0, 0)]
 
 
 def test_bad_clocks_ignored(store):
@@ -174,3 +174,28 @@ def test_sensitive_posts_are_counted_but_never_kept(store):
     (row,) = store.bucket_topics(config.bucket_start(T0))
     assert (row["authors"], row["sensitive"]) == (12, 4)
     assert {s["author"] for s in store.samples_for("tag")}.isdisjoint({"0", "3", "6", "9"})
+
+
+def test_authors_who_attached_a_picture_are_counted(store):
+    c = Counter(store)
+    for i in range(6):
+        c.add(mention(str(i), media="https://img.example/1.jpg" if i < 4 else ""))
+    c.flush(T0)
+    (row,) = store.bucket_topics(config.bucket_start(T0))
+    assert (row["authors"], row["media"]) == (6, 4)
+
+
+def test_busiest_bucket_of_each_day_is_kept_for_the_lookback(store, clock):
+    c = Counter(store)
+    for hour, authors in ((0, 9), (1, 12), (2, 10)):
+        clock.current = T0 + hour * HOUR
+        for i in range(authors):
+            c.add(mention(str(i), at=clock.current))
+        for i in range(3):
+            c.add(mention(str(i), at=clock.current, topic="quiet"))
+        c.flush(clock.current)
+    assert rows(store, "peaks") == [("tag", "2026-12-26", 12)]
+    c.flush(T0 + timedelta(days=config.REPEAT_LOOKBACK_DAYS))
+    assert rows(store, "peaks") == [("tag", "2026-12-26", 12)]
+    c.flush(T0 + timedelta(days=config.REPEAT_LOOKBACK_DAYS + 1))
+    assert rows(store, "peaks") == []

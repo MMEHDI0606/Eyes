@@ -45,6 +45,23 @@ LIVE_MIN_RATIO = _float("LIVE_MIN_RATIO", 2.0)
 # 49% of authors marking their posts, and no other tag with 15 or more authors passed 26%.
 SENSITIVE_SHARE = _float("SENSITIVE_SHARE", 0.3)
 
+# A topic is neither shown nor flagged when at least this share of its authors attached a
+# picture or video, counted among the authors who did not mark their post as sensitive.
+# Measured on 25 minutes of live data, 55 tags with 15 or more authors on both networks:
+# photo, art and pet tags had 76% to 97%, as did general tags filled by accounts that post
+# links with the article's picture, and tags about politics and war had 25% to 59%.
+MEDIA_SHARE = _float("MEDIA_SHARE", 0.75)
+
+# A topic is not rising when it was this busy before: on REPEAT_DAYS earlier days its
+# busiest window had at least REPEAT_SHARE of the authors it has now. Tags people use
+# every day or every week pass the spike test each time, because they are quiet in most
+# windows and so their median is low. Days nearer than REPEAT_AFTER_DAYS do not count,
+# so that a story which has run for a few days is not taken for a habit.
+REPEAT_SHARE = _float("REPEAT_SHARE", 0.5)
+REPEAT_DAYS = _int("REPEAT_DAYS", 2)
+REPEAT_AFTER_DAYS = _int("REPEAT_AFTER_DAYS", 7)
+REPEAT_LOOKBACK_DAYS = _int("REPEAT_LOOKBACK_DAYS", 28)
+
 # Coverage rule.
 COVERAGE_FLOOR = _int("COVERAGE_FLOOR", 2)  # distinct publishers at or below this = not covered
 COVERAGE_LOOKBACK_HOURS = _int("COVERAGE_LOOKBACK_HOURS", 24)

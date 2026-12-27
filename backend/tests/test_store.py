@@ -70,9 +70,9 @@ def test_database_from_before_media_and_sensitivity_is_upgraded(tmp_path):
     old.close()
     s = Store(path)
     b = config.bucket_start(T0)
-    s.upsert_count(b, "mastodon", "tag", "#Tag", "en", 4, 3)
+    s.upsert_count(b, "mastodon", "tag", "#Tag", "en", 4, 3, 1)
     (row,) = s.bucket_topics(b)
-    assert (row["authors"], row["sensitive"]) == (13, 3)
+    assert (row["authors"], row["sensitive"], row["media"]) == (13, 3, 1)
     s.add_samples([Mention("bluesky", "a", "tag", "#Tag", "en", T0, "https://p.example/1",
                            "text", "https://img.example/1.jpg")])
     assert s.samples_for("tag")[0]["media"] == "https://img.example/1.jpg"

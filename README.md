@@ -45,6 +45,15 @@ The home page shows what is happening now, in panels that refresh on their own:
 A topic is left out of the feed and is not flagged when 30% or more of its authors
 marked their own posts as sensitive, and such posts are never shown.
 
+Two more rules keep habits out. A topic is left out when 75% or more of its authors
+attached a picture or video: photo prompts and art tags look like that, and news
+mostly does not. And a topic is not rising when it was already this busy before: on two
+days between 7 and 28 days ago, its busiest hour had at least half the authors it has
+now. Tags people use every day or every week pass the spike test each time, because they
+are quiet in most hours and so their median is low. The last week does not count, so a
+story that has run for a few days is not taken for a habit, and an open gap is not
+closed by this rule. Both rules can leave out a real story.
+
 ## The daily email
 
 One email a day with four sections of five stories each: censored news, tech updates,

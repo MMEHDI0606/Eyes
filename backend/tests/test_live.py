@@ -33,10 +33,10 @@ def no_model(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
-def topic(store, name, bucket, bluesky, mastodon=5, sensitive=0, usual=2, history=6):
+def topic(store, name, bucket, bluesky, mastodon=5, sensitive=0, usual=2, history=6, media=0):
     for b in config.previous_buckets(CURRENT, history):
         store.upsert_count(b, "bluesky", name, f"#{name}", "en", usual)
-    store.upsert_count(bucket, "bluesky", name, f"#{name}", "en", bluesky, sensitive)
+    store.upsert_count(bucket, "bluesky", name, f"#{name}", "en", bluesky, sensitive, media)
     if mastodon:
         store.upsert_count(bucket, "mastodon", name, f"#{name}", "en", mastodon)
     store.add_samples([Mention("bluesky", "did:x", name, f"#{name}", "es", NOW,
@@ -66,6 +66,7 @@ def test_rising_topics_with_their_news_state(store):
     topic(store, "slight", CURRENT, 25, usual=18)     # above normal, but not double
     topic(store, "onenet", CURRENT, 40, mastodon=0)   # one network
     topic(store, "marked", CURRENT, 40, sensitive=30)
+    topic(store, "pictures", CURRENT, 40, media=34)
     topic(store, "unseen", CURRENT, 30)
     topic(store, "known", CURRENT, 25)
     topic(store, "halfchecked", CURRENT, 20)
@@ -85,6 +86,17 @@ def test_rising_topics_with_their_news_state(store):
         35, {"bluesky": 30, "mastodon": 5}, 2.0, CURRENT)
     assert unseen.posts[0].media == "https://img.example/unseen.jpg"
     assert feed.items[0].window_started_at == previous
+
+
+def test_topic_that_was_as_busy_on_two_days_a_week_or_more_ago_is_not_rising(store):
+    for name, earlier, days in (("habit", 20, (7, 14)), ("once", 20, (7,)),
+                                ("grown", 12, (7, 14)), ("story", 20, (1, 2, 6))):
+        for d in days:
+            store.upsert_count(config.bucket_start(NOW - timedelta(days=d)), "bluesky", name,
+                               f"#{name}", "en", earlier)
+        topic(store, name, CURRENT, 30)
+    store.record_peaks("")
+    assert {i.topic for i in live.Feed().snapshot(store, NOW).items} == {"once", "grown", "story"}
 
 
 def test_snapshot_is_ready_before_any_news_check(store):

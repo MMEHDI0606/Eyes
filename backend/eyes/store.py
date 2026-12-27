@@ -11,8 +11,14 @@ CREATE TABLE IF NOT EXISTS counts(
   bucket TEXT NOT NULL, network TEXT NOT NULL, topic TEXT NOT NULL,
   display TEXT NOT NULL, lang TEXT NOT NULL, authors INTEGER NOT NULL,
   sensitive INTEGER NOT NULL DEFAULT 0,  -- authors who marked their post as sensitive
+  media INTEGER NOT NULL DEFAULT 0,  -- authors whose post carried a picture or video
   PRIMARY KEY(bucket, network, topic));
 CREATE INDEX IF NOT EXISTS counts_topic ON counts(topic, bucket);
+
+-- Each topic's busiest bucket of each UTC day, kept after its counts are dropped.
+CREATE TABLE IF NOT EXISTS peaks(
+  topic TEXT NOT NULL, day TEXT NOT NULL, authors INTEGER NOT NULL,
+  PRIMARY KEY(topic, day));
 
 -- Which buckets ingestion actually ran in. A topic absent from `counts` in an
 -- observed bucket had zero authors; in an unobserved bucket it is unknown.
@@ -54,7 +60,8 @@ CREATE TABLE IF NOT EXISTS issues(day TEXT PRIMARY KEY, sent INTEGER NOT NULL);
 """
 
 # Columns added after the first release, for databases created before them.
-ADDED_COLUMNS = (("counts", "sensitive", "INTEGER NOT NULL DEFAULT 0"), ("samples", "media", "TEXT"))
+ADDED_COLUMNS = (("counts", "sensitive", "INTEGER NOT NULL DEFAULT 0"), ("samples", "media", "TEXT"),
+                 ("counts", "media", "INTEGER NOT NULL DEFAULT 0"))
 
 GAP_UPDATABLE = {
     "state", "updated_at", "spike_ended_at", "robust_z", "authors", "networks",
@@ -79,15 +86,28 @@ class Store:
     # ---- written by ingestion -------------------------------------------------
 
     def upsert_count(self, bucket: str, network: str, topic: str, display: str,
-                     lang: str, authors: int, sensitive: int = 0) -> None:
+                     lang: str, authors: int, sensitive: int = 0, media: int = 0) -> None:
         """Record distinct authors for a topic in a bucket. Safe to call repeatedly
         as the bucket fills: the stored value only ever grows."""
         self.db.execute(
-            "INSERT INTO counts VALUES(?,?,?,?,?,?,?) "
+            "INSERT INTO counts VALUES(?,?,?,?,?,?,?,?) "
             "ON CONFLICT(bucket, network, topic) DO UPDATE SET "
             "authors = max(authors, excluded.authors), "
-            "sensitive = max(sensitive, excluded.sensitive)",
-            (bucket, network, topic, display, lang, authors, sensitive))
+            "sensitive = max(sensitive, excluded.sensitive), media = max(media, excluded.media)",
+            (bucket, network, topic, display, lang, authors, sensitive, media))
+
+    def record_peaks(self, since_bucket: str) -> None:
+        """Raise each topic's peak of the day to its busiest bucket since `since_bucket`.
+        Peaks too low to be compared with a topic on the live feed are not kept."""
+        self.db.execute(
+            "INSERT INTO peaks SELECT topic, substr(bucket, 1, 10), max(authors) FROM ("
+            "SELECT topic, bucket, sum(authors) AS authors FROM counts WHERE bucket >= ? "
+            "GROUP BY topic, bucket) GROUP BY 1, 2 HAVING max(authors) >= ? "
+            "ON CONFLICT(topic, day) DO UPDATE SET authors = max(authors, excluded.authors)",
+            (since_bucket, config.LIVE_MIN_AUTHORS * config.REPEAT_SHARE))
+
+    def prune_peaks(self, before_day: str) -> None:
+        self.db.execute("DELETE FROM peaks WHERE day < ?", (before_day,))
 
     def mark_observed(self, bucket: str, network: str, seconds: int, posts: int) -> None:
         """Record how long ingestion ran in a bucket and how many posts it read."""
@@ -144,10 +164,20 @@ class Store:
         with capitals, which coverage needs to split a tag into words."""
         return self.db.execute(
             "SELECT topic, min(display) AS display, max(lang) AS lang, "
-            "sum(authors) AS authors, sum(sensitive) AS sensitive, "
+            "sum(authors) AS authors, sum(sensitive) AS sensitive, sum(media) AS media, "
             "json_group_object(network, authors) AS by_network "
             "FROM counts WHERE bucket = ? GROUP BY topic ORDER BY authors DESC",
             (bucket,)).fetchall()
+
+    def busy_days(self, topic: str, bucket: str, authors: int) -> int:
+        """Days from REPEAT_LOOKBACK_DAYS to REPEAT_AFTER_DAYS before the day of `bucket`
+        on which the topic's busiest bucket had at least REPEAT_SHARE of `authors`."""
+        day = config.parse_bucket(bucket).date()
+        return self.db.execute(
+            "SELECT count(*) FROM peaks WHERE topic = ? AND day >= ? AND day <= ? AND authors >= ?",
+            (topic, str(day - timedelta(days=config.REPEAT_LOOKBACK_DAYS)),
+             str(day - timedelta(days=config.REPEAT_AFTER_DAYS)),
+             config.REPEAT_SHARE * authors)).fetchone()[0]
 
     def topic_series(self, topic: str, since_bucket: str) -> list[sqlite3.Row]:
         """Rows (bucket, network, authors) for a topic, oldest first."""

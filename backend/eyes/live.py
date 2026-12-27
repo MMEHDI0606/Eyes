@@ -32,15 +32,15 @@ def _rising(store: Store, bucket: str) -> list[tuple[Row, float, float]]:
             break  # most active first
         present = sum(n >= config.MIN_AUTHORS_PER_NETWORK
                       for n in json.loads(row["by_network"]).values())
-        if (present < config.NETWORKS_REQUIRED
-                or row["sensitive"] >= config.SENSITIVE_SHARE * row["authors"]):
+        if present < config.NETWORKS_REQUIRED or gaps.left_out(row):
             continue
         history = baseline.history_for(store, row["topic"], bucket,
                                        config.LIVE_MIN_BASELINE_WINDOWS)
         if history is None:
             break
         z, median = baseline.robust_z(row["authors"], history), baseline.stats(history)[0]
-        if z >= config.SPIKE_Z and row["authors"] >= config.LIVE_MIN_RATIO * median:
+        if (z >= config.SPIKE_Z and row["authors"] >= config.LIVE_MIN_RATIO * median
+                and store.busy_days(row["topic"], bucket, row["authors"]) < config.REPEAT_DAYS):
             out.append((row, z, median))
     return out
 
