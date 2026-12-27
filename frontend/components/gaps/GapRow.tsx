@@ -1,23 +1,25 @@
 import { Link } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Layout } from '@/constants/theme';
+import { color, Layout } from '@/constants/theme';
 import type { GapSummary } from '@/lib/api';
 import { elapsed, lagText, networkSplit, plainName, stateName } from '@/lib/format';
 import { Facts } from './Facts';
-import { styles } from './styles';
+import { column, styles, tinted } from './styles';
 
 export function GapRow({ gap, now }: { gap: GapSummary; now: string }) {
   return (
     <View role="listitem" style={styles.item}>
       <View style={local.title}>
-        <Link href={{ pathname: '/gap', params: { id: gap.id } }} style={[styles.link, local.topic]}>
+        <Link href={{ pathname: '/gap', params: { id: gap.id } }} style={[styles.h3, local.topic]}>
           {gap.display}
         </Link>
-        <Text style={[styles.tag, { alignSelf: 'center' }]}>{stateName(gap.state)}</Text>
-        {gap.topic_class && <Text style={styles.small}>{plainName(gap.topic_class)}</Text>}
+        <Text style={[styles.tag, tinted(gap.state === 'open_gap' ? color.problem : color.ok), { alignSelf: 'center' }]}>
+          {stateName(gap.state)}
+        </Text>
+        {gap.topic_class && <Text style={styles.data}>{plainName(gap.topic_class)}</Text>}
       </View>
-      {gap.summary && <Text style={styles.body}>{gap.summary}</Text>}
+      {gap.summary && <Text style={[styles.body, column]}>{gap.summary}</Text>}
       <Facts
         items={[
           ['Flagged', `${elapsed(gap.flagged_at, now)} ago`],
@@ -39,5 +41,11 @@ const local = StyleSheet.create({
     columnGap: Layout.spacing.md,
     rowGap: Layout.spacing.xs,
   },
-  topic: { fontSize: 20, lineHeight: 28, fontWeight: '600', overflowWrap: 'anywhere' } as object,
+  topic: {
+    fontSize: 24,
+    lineHeight: 30,
+    textDecorationLine: 'underline',
+    textDecorationColor: color.tertiary,
+    overflowWrap: 'anywhere',
+  } as object,
 });

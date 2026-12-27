@@ -4,17 +4,21 @@ import csv
 import io
 import json
 import logging
+import os
+import re
+import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
+import httpx
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import (baseline, config, coverage, events as event_sources, gaps, ingest_bluesky,
-               ingest_mastodon, live)
+               ingest_mastodon, live, newsletter)
 from .api_models import (ArticleOut, CoverageOut, Events, GapDetail, GapList, GapSummary,
                          Headline, IngestionStatus, LiveFeed, Method, Parameter, Sample,
-                         SeriesPoint, Source, Wire)
+                         SeriesPoint, Source, Subscription, Wire)
 from .counter import Counter
 from .models import LAG, NETWORKS, OPEN_GAP
 from .store import Store, iso
@@ -25,9 +29,17 @@ FLUSH_SECONDS = 30
 EVALUATE_SECONDS = min(300, config.WINDOW_SECONDS)
 LIVE_SECONDS = 60
 EVENTS_SECONDS = 600
+NEWSLETTER_SECONDS = 600
+# The UTC hour from which the day's issue is sent. Unset, issues are only sent by hand.
+NEWSLETTER_HOUR = os.getenv("EYES_NEWSLETTER_HOUR")
 WIRE_HEADLINES = 300
 SERIES_BUCKETS = 72
 COVERAGE_SHOWN = 10
+ADDRESS = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+ASK_AGAIN = timedelta(hours=1)
+# Anyone can type anyone's address into the form. Resend's free plan sends 100 emails a day,
+# and the day's issues need most of them.
+CONFIRMATIONS_A_DAY = 40
 
 
 async def _every(seconds: int, stop: asyncio.Event, step) -> None:
@@ -84,12 +96,20 @@ async def lifespan(app: FastAPI):
         app.state.events = await event_sources.refresh(
             getattr(app.state, "events", None), datetime.now(timezone.utc))
 
+    async def send_newsletter():
+        now = datetime.now(timezone.utc)
+        if NEWSLETTER_HOUR and newsletter.configured() and now.hour >= int(NEWSLETTER_HOUR):
+            sent = await newsletter.send_issue(store, now)
+            if sent:
+                log.info("newsletter sent to %d", sent)
+
     tasks = [asyncio.create_task(t) for t in (
         ingest_bluesky.run(counter, stop), ingest_mastodon.run(counter, stop),
         _every(FLUSH_SECONDS, stop, flush), _every(EVALUATE_SECONDS, stop, evaluate),
         _every(LIVE_SECONDS, stop, refresh_live),
         _every(coverage.FEED_CACHE_SECONDS, stop, refresh_wire),
-        _every(EVENTS_SECONDS, stop, refresh_events))]
+        _every(EVENTS_SECONDS, stop, refresh_events),
+        _every(NEWSLETTER_SECONDS, stop, send_newsletter))]
     yield
     stop.set()
     await asyncio.wait(tasks, timeout=10)
@@ -99,7 +119,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Eyes", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"],
+                   allow_headers=["Content-Type"])
 
 
 def _summary(row) -> GapSummary:
@@ -253,3 +274,43 @@ async def method() -> Method:
                           "Not used in scoring.")
               for s in event_sources.SOURCES),
         ])
+
+
+@app.post("/api/subscribe", status_code=202)
+async def subscribe(body: Subscription) -> None:
+    """Emails a confirmation link. The answer does not tell whether the address is known."""
+    email = body.email.strip().lower()
+    if len(email) > 254 or not ADDRESS.fullmatch(email):
+        raise HTTPException(422, "not an email address")
+    if not newsletter.configured():
+        raise HTTPException(503, "the newsletter is not set up")
+    store: Store = app.state.store
+    now = datetime.now(timezone.utc)
+    known = store.subscriber(email)
+    if known and (known["confirmed_at"] or known["asked_at"] > iso(now - ASK_AGAIN)):
+        return
+    if store.asked_since(now - timedelta(hours=24)) >= CONFIRMATIONS_A_DAY:
+        raise HTTPException(429, "too many sign-ups today")
+    token = known["token"] if known else secrets.token_urlsafe(24)
+    try:
+        await newsletter.send_confirmation(email, token)
+    except httpx.HTTPError as e:
+        log.warning("confirmation email not sent: %s", type(e).__name__)
+        raise HTTPException(502, "the confirmation email could not be sent")
+    store.ask_subscriber(email, token, now)
+    store.commit()
+
+
+@app.post("/api/subscribe/confirm", status_code=204)
+async def confirm(token: str) -> None:
+    store: Store = app.state.store
+    if not store.confirm_subscriber(token, datetime.now(timezone.utc)):
+        raise HTTPException(404, "no such link")
+    store.commit()
+
+
+@app.post("/api/unsubscribe", status_code=204)
+async def unsubscribe(token: str) -> None:
+    store: Store = app.state.store
+    store.remove_subscriber(token)
+    store.commit()

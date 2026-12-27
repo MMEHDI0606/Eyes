@@ -4,7 +4,7 @@ import { Facts } from '@/components/gaps/Facts';
 import { GapRow } from '@/components/gaps/GapRow';
 import { Page } from '@/components/gaps/Page';
 import { Pending } from '@/components/gaps/Pending';
-import { styles } from '@/components/gaps/styles';
+import { column, styles } from '@/components/gaps/styles';
 import { useGaps, type GapList } from '@/lib/api';
 import { ingestionText, networkName, utc } from '@/lib/format';
 
@@ -18,7 +18,7 @@ export default function GapsScreen() {
         <Text role="heading" aria-level={1} style={styles.h1}>
           Coverage gaps
         </Text>
-        <Text style={styles.body}>
+        <Text style={styles.lede}>
           Topics rising on open social networks while mainstream news has little or no coverage. Open a
           topic to check the evidence.
         </Text>
@@ -67,7 +67,7 @@ function Lists({ open, lags }: { open: GapList; lags: GapList }) {
             ))}
           </View>
         ) : (
-          <Text style={styles.body}>
+          <Text style={[styles.body, column]}>
             There are no open coverage gaps right now. Nothing can be flagged during the first day of
             data collection, because a topic needs a day of history before a rise can be measured. The
             data collection figures above show whether data is arriving.

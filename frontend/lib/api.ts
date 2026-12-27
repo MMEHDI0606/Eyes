@@ -196,6 +196,19 @@ async function getJson<T>(path: string): Promise<ApiResult<T>> {
   }
 }
 
+/** Sends a POST. The HTTP status, or null when no usable response arrived. */
+export async function post(path: string, body?: object): Promise<number | null> {
+  try {
+    const response = await fetch(`${Config.API_BASE_URL}${path}`, {
+      method: 'POST',
+      ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+    return response.status;
+  } catch {
+    return null;
+  }
+}
+
 export type Loaded<T> = ApiResult<T> & { retry: () => void };
 
 /**

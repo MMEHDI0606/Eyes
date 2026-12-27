@@ -57,6 +57,7 @@ class Item:
     url: str
     text: str  # title and description, plain and casefolded
     published: datetime
+    description: str  # its first paragraph, plain
 
 
 # ---- query terms --------------------------------------------------------------
@@ -206,9 +207,11 @@ def parse_feed(content: bytes) -> list[Item]:
         if published is None:
             continue
         title = _plain(fields.get("title", ""))
-        description = _plain(fields.get("description") or fields.get("summary", ""))
+        markup = fields.get("description") or fields.get("summary", "")
+        description = _plain(markup)
+        first = next(filter(None, map(_plain, markup.split("</p>"))), "")
         items.append(Item(title, fields.get("link") or fields.get("guid", ""),
-                          f"{title} {description}".casefold(), published))
+                          f"{title} {description}".casefold(), published, first))
     return items
 
 

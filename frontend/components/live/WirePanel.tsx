@@ -13,6 +13,7 @@ export function WirePanel({ wire, now }: { wire: Loaded<Wire>; now: string }) {
     <Panel
       id="wire"
       title="News wire"
+      about="The newest headlines from the news feeds Eyes checks."
       count={
         data &&
         `${count(data.headlines.length, 'headline')}, ${data.feeds_answered} of ${data.feeds_total} feeds`
@@ -31,7 +32,7 @@ export function WirePanel({ wire, now }: { wire: Loaded<Wire>; now: string }) {
             {data.headlines.map((h) => {
               const language = h.lang.toLowerCase().split('-')[0];
               return (
-                <View role="listitem" key={h.url} style={rows.row}>
+                <View role="listitem" key={h.url} style={[rows.row, { gap: 4 }]}>
                   <ExternalLink
                     href={h.url as `https://${string}`}
                     rel="noopener noreferrer"
@@ -39,7 +40,7 @@ export function WirePanel({ wire, now }: { wire: Loaded<Wire>; now: string }) {
                     style={[styles.denseLink, wrap]}>
                     {h.title}
                   </ExternalLink>
-                  <Text style={[styles.small, wrap]}>
+                  <Text style={[styles.data, wrap]}>
                     {h.publisher}
                     {language !== '' && language !== 'en' && `, ${language.toUpperCase()}`},{' '}
                     {ago(h.published_at, now)}

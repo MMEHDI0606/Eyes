@@ -13,6 +13,7 @@ export function GapsPanel({ gaps, now }: { gaps: Loaded<GapList>; now: string })
     <Panel
       id="gaps"
       title="Coverage gaps"
+      about="Rising topics that few or no news outlets have covered so far."
       count={data && `${data.gaps.length} open`}
       updatedAt={data?.generated_at}
       now={now}
@@ -34,7 +35,7 @@ export function GapsPanel({ gaps, now }: { gaps: Loaded<GapList>; now: string })
                   <Text style={styles.dense}>
                     {count(gap.authors, 'author')} ({networkSplit(gap.networks)}), {count(gap.publishers, 'publisher')}
                   </Text>
-                  <Text style={styles.small}>Flagged {ago(gap.flagged_at, data.generated_at)}</Text>
+                  <Text style={styles.data}>Flagged {ago(gap.flagged_at, data.generated_at)}</Text>
                 </View>
               ))}
             </View>

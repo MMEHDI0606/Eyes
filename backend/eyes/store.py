@@ -1,7 +1,7 @@
 """SQLite storage for Eyes. All timestamps are UTC ISO strings ending in 'Z'."""
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import config
 from .models import CoverageCheck, Mention
@@ -42,6 +42,15 @@ CREATE TABLE IF NOT EXISTS gaps(
   publishers INTEGER NOT NULL, covered_at TEXT, lag_hours REAL,
   topic_class TEXT, summary TEXT);
 CREATE INDEX IF NOT EXISTS gaps_topic ON gaps(topic, flagged_at);
+
+-- Readers of the daily email. An address gets issues once its owner has confirmed it.
+CREATE TABLE IF NOT EXISTS subscribers(
+  email TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE,
+  asked_at TEXT NOT NULL,  -- when the newest confirmation email was sent
+  confirmed_at TEXT);
+
+-- How many readers have been sent each day's issue, so that nobody gets one twice.
+CREATE TABLE IF NOT EXISTS issues(day TEXT PRIMARY KEY, sent INTEGER NOT NULL);
 """
 
 # Columns added after the first release, for databases created before them.
@@ -217,3 +226,42 @@ class Store:
                 (state, limit)).fetchall()
         return self.db.execute(
             "SELECT * FROM gaps ORDER BY flagged_at DESC LIMIT ?", (limit,)).fetchall()
+
+    # ---- newsletter -----------------------------------------------------------
+
+    def subscriber(self, email: str) -> sqlite3.Row | None:
+        return self.db.execute("SELECT * FROM subscribers WHERE email = ?", (email,)).fetchone()
+
+    def ask_subscriber(self, email: str, token: str, now: datetime) -> None:
+        """Record that a confirmation email went out, and forget addresses that never
+        answered one in a week."""
+        self.db.execute("DELETE FROM subscribers WHERE confirmed_at IS NULL AND asked_at < ?",
+                        (iso(now - timedelta(days=7)),))
+        self.db.execute(
+            "INSERT INTO subscribers(email, token, asked_at) VALUES(?,?,?) "
+            "ON CONFLICT(email) DO UPDATE SET asked_at = excluded.asked_at",
+            (email, token, iso(now)))
+
+    def asked_since(self, since: datetime) -> int:
+        return self.db.execute("SELECT count(*) FROM subscribers WHERE asked_at >= ?",
+                               (iso(since),)).fetchone()[0]
+
+    def confirm_subscriber(self, token: str, now: datetime) -> bool:
+        return self.db.execute(
+            "UPDATE subscribers SET confirmed_at = coalesce(confirmed_at, ?) WHERE token = ?",
+            (iso(now), token)).rowcount > 0
+
+    def remove_subscriber(self, token: str) -> None:
+        self.db.execute("DELETE FROM subscribers WHERE token = ?", (token,))
+
+    def confirmed_subscribers(self) -> list[sqlite3.Row]:
+        return self.db.execute("SELECT email, token FROM subscribers "
+                               "WHERE confirmed_at IS NOT NULL ORDER BY confirmed_at, email").fetchall()
+
+    def issue_sent(self, day: str) -> int:
+        row = self.db.execute("SELECT sent FROM issues WHERE day = ?", (day,)).fetchone()
+        return row["sent"] if row else 0
+
+    def record_issue(self, day: str, sent: int) -> None:
+        self.db.execute("INSERT INTO issues VALUES(?,?) "
+                        "ON CONFLICT(day) DO UPDATE SET sent = sent + excluded.sent", (day, sent))

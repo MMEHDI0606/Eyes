@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { ExternalLink } from '@/components/external-link';
 import { Page } from '@/components/gaps/Page';
 import { Pending } from '@/components/gaps/Pending';
-import { styles } from '@/components/gaps/styles';
+import { column, styles } from '@/components/gaps/styles';
 import { Table } from '@/components/gaps/Table';
 import { useMethod, type Method } from '@/lib/api';
 import { plainName } from '@/lib/format';
@@ -27,7 +27,7 @@ export default function MethodScreen() {
         <Text role="heading" aria-level={1} style={styles.h1}>
           Method
         </Text>
-        <Text style={[styles.body, column]}>
+        <Text style={styles.lede}>
           A topic is flagged as a coverage gap when distinct authors on two or more networks rise far
           above the topic’s own recent normal for two consecutive counting windows, while at most a small
           number of publishers have covered it in the last 24 hours.
@@ -64,7 +64,7 @@ export default function MethodScreen() {
         <View role="list" style={styles.stack}>
           {LIMITS.map((limit) => (
             <View role="listitem" key={limit}>
-              <Text style={styles.body}>• {limit}</Text>
+              <Text style={[styles.body, column]}>• {limit}</Text>
             </View>
           ))}
         </View>
@@ -124,7 +124,7 @@ function Reference({ method }: { method: Method }) {
                   key="name"
                   href={s.url as `https://${string}`}
                   rel="noopener noreferrer"
-                  style={styles.link}>
+                  style={styles.denseLink}>
                   {s.name}
                 </ExternalLink>,
                 plainName(s.role),
@@ -137,5 +137,3 @@ function Reference({ method }: { method: Method }) {
     </>
   );
 }
-
-const column = { maxWidth: 760 };

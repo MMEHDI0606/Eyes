@@ -197,10 +197,10 @@ def wire(now: datetime) -> Wire:
 
 def events(now: datetime) -> Events:
     def event(source: str, kind: str, hours: float, title: str, place: str | None,
-              severity: str | None) -> Event:
+              severity: str | None, lat: float | None = None, lon: float | None = None) -> Event:
         return Event(id=f"{source}:{kind}", source=source, kind=kind, title=title,
                      url=f"https://example.org/{source}/{kind}", time=iso(now - timedelta(hours=hours)),
-                     place=place, lat=None, lon=None, severity=severity)
+                     place=place, lat=lat, lon=lon, severity=severity)
 
     def origin(source: str, name: str, ok: bool = True) -> EventSource:
         return EventSource(source=source, name=name, url=f"https://example.org/{source}", ok=ok,
@@ -211,8 +211,9 @@ def events(now: datetime) -> Events:
                  origin("who", "Example outbreak feed"), origin("ioda", "Example outage feed", ok=False)],
         events=[
             event("usgs", "earthquake", 0.5, "M 5.5 earthquake, 40 km off Example Bay", "Example Bay",
-                  "M 5.5"),
-            event("gdacs", "disaster", 3, "Flood in Example Valley", "Example Valley", "Orange alert"),
+                  "M 5.5", -6.2, 130.1),
+            event("gdacs", "disaster", 3, "Flood in Example Valley", "Example Valley", "Orange alert",
+                  23.7, 90.4),
             event("ioda", "internet_outage", 5, "Connectivity drop in Example Province",
                   "Example Province", None),
             event("who", "outbreak", 60, "Measles in Example District", None, None),

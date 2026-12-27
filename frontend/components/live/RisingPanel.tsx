@@ -2,8 +2,9 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Plate } from '@/components/gaps/Plate';
 import { Post } from '@/components/gaps/Post';
-import { styles, wrap } from '@/components/gaps/styles';
+import { styles, tinted, wrap } from '@/components/gaps/styles';
 import { color, Layout } from '@/constants/theme';
 import type { LiveFeed, LiveItem, Loaded, NewsState } from '@/lib/api';
 import { ago, count, networkSplit, plainName, utc } from '@/lib/format';
@@ -12,8 +13,8 @@ import { Panel } from './Panel';
 import { rows } from './styles';
 
 const NEWS: Record<NewsState, { label: string; tint: string }> = {
-  not_covered: { label: 'Not in the news yet', tint: color.attention },
-  pending: { label: 'News check pending', tint: color.secondary },
+  not_covered: { label: 'Not in the news yet', tint: color.problem },
+  pending: { label: 'News check pending', tint: color.attention },
   covered: { label: 'In the news', tint: color.ok },
 };
 
@@ -47,12 +48,12 @@ export function RisingPanel({ live, hourly, now }: Props) {
     <Panel
       id="rising"
       title="Rising now"
+      about="What many more people than usual are posting about, and whether the news has it."
       count={data && count(items.length, 'topic')}
       updatedAt={data?.generated_at}
       now={now}
       error={error}
       retry={retry}
-      tall
       controls={
         items.length > 0 && (
           <Chips
@@ -66,15 +67,15 @@ export function RisingPanel({ live, hourly, now }: Props) {
       {data && (
         <View style={styles.stack}>
           {data.brief && (
-            <View style={local.brief}>
-              <Text role="heading" aria-level={3} style={styles.h3}>
+            <Plate>
+              <Text role="heading" aria-level={3} style={[styles.h3, { color: color.paperText }]}>
                 Brief
               </Text>
-              <Text style={[styles.dense, wrap]}>{data.brief}</Text>
-              <Text style={styles.small}>
+              <Text style={[styles.dense, wrap, { color: color.paperText }]}>{data.brief}</Text>
+              <Text style={[styles.small, { color: color.paperTertiary }]}>
                 Written by a language model from the posts below. It can be wrong.
               </Text>
-            </View>
+            </Plate>
           )}
           <Status feed={data} unit={hourly ? 'hours' : 'windows'} />
           {items.length > 0 && shown.length === 0 && (
@@ -121,7 +122,6 @@ interface ItemProps {
 
 function Item({ item, filling, hourly, now }: ItemProps) {
   const [all, setAll] = useState(false);
-  const { label, tint } = NEWS[item.news];
   const period = filling
     ? `so far ${hourly ? 'this hour' : 'in this window'}`
     : `in the last full ${hourly ? 'hour' : 'window'}`;
@@ -132,11 +132,13 @@ function Item({ item, filling, hourly, now }: ItemProps) {
         <Text role="heading" aria-level={3} style={[styles.h3, wrap]}>
           {item.display}
         </Text>
-        <Text style={[styles.tag, { alignSelf: 'center', color: tint, borderColor: tint }]}>{label}</Text>
+        <Text style={[styles.tag, tinted(NEWS[item.news].tint), { alignSelf: 'center' }]}>
+          {NEWS[item.news].label}
+        </Text>
         {item.publishers !== null && (
-          <Text style={styles.dense}>{count(item.publishers, 'publisher')}</Text>
+          <Text style={styles.data}>{count(item.publishers, 'publisher')}</Text>
         )}
-        {item.topic_class && <Text style={styles.small}>{plainName(item.topic_class)}</Text>}
+        {item.topic_class && <Text style={styles.data}>{plainName(item.topic_class)}</Text>}
         {item.gap_id !== null && (
           <Link
             href={{ pathname: '/gap', params: { id: item.gap_id } }}
@@ -152,7 +154,7 @@ function Item({ item, filling, hourly, now }: ItemProps) {
       </Text>
       {/* A pending topic can have a check time: that of a check some news sources did not answer. */}
       {item.news !== 'pending' && item.checked_at && (
-        <Text style={styles.small}>News checked {ago(item.checked_at, now)}</Text>
+        <Text style={styles.data}>News checked {ago(item.checked_at, now)}</Text>
       )}
       {item.summary && (
         <View>
@@ -173,8 +175,8 @@ function Item({ item, filling, hourly, now }: ItemProps) {
           aria-expanded={all}
           aria-label={`${all ? 'Show fewer posts' : `Show all ${item.posts.length} posts`} for ${item.display}`}
           onPress={() => setAll(!all)}
-          style={[styles.button, { paddingVertical: Layout.spacing.xs }]}>
-          <Text style={styles.dense}>{all ? 'Show fewer posts' : `Show all ${item.posts.length} posts`}</Text>
+          style={styles.button}>
+          <Text style={styles.buttonText}>{all ? 'Show fewer posts' : `Show all ${item.posts.length} posts`}</Text>
         </Pressable>
       )}
     </View>
@@ -182,28 +184,22 @@ function Item({ item, filling, hourly, now }: ItemProps) {
 }
 
 const local = StyleSheet.create({
-  brief: {
-    gap: Layout.spacing.xs,
-    padding: 12,
-    borderLeftWidth: 3,
-    borderLeftColor: color.link,
-    backgroundColor: color.background,
-  },
   item: {
-    gap: Layout.spacing.sm,
-    paddingVertical: Layout.spacing.md,
+    gap: 12,
+    paddingVertical: Layout.spacing.lg,
     borderTopWidth: 1,
-    borderTopColor: color.line,
+    borderTopColor: color.lineStrong,
   },
-  posts: { flexDirection: 'row', flexWrap: 'wrap', gap: Layout.spacing.sm },
+  posts: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   post: {
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: 260,
     minWidth: 0,
-    padding: 10,
+    padding: 14,
     borderWidth: 1,
     borderColor: color.line,
-    borderRadius: 4,
+    borderRadius: 2,
+    backgroundColor: color.background,
   },
 });

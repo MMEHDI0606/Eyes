@@ -17,5 +17,9 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
-ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])),
-                    partial(Handler, directory=str(DIST))).serve_forever()
+class Server(ThreadingHTTPServer):
+    # Four browsers load pages at once, and the default of 5 waiting connections refuses some.
+    request_queue_size = 128
+
+
+Server(("127.0.0.1", int(sys.argv[1])), partial(Handler, directory=str(DIST))).serve_forever()

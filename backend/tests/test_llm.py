@@ -167,3 +167,16 @@ def test_brief_sends_the_topics_as_data(providers):
     system, user = json.loads(providers["requests"][0].content)["messages"]
     assert "why coverage is missing" in system["content"]
     assert json.loads(user["content"][len("<data>"):-len("</data>")]) == {"topics": topics}
+
+
+@pytest.mark.parametrize("answer, expected", [
+    ("[2, 0]", [2, 0]), ("```json\n[1, 1, 9, \"x\", true]\n```", [1]), ("none", None),
+    ("[0, 1, 2]", [0, 1])])
+def test_pick_returns_only_real_positions(model, answer, expected):
+    model["answer"] = answer
+    assert asyncio.run(llm.pick(["a", "b", "c"], 2, "Tech")) == expected
+
+
+def test_pick_needs_no_model_when_everything_fits(model):
+    assert asyncio.run(llm.pick(["a", "b"], 4, "Tech")) == [0, 1]
+    assert model["requests"] == []

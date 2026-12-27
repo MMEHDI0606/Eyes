@@ -7,6 +7,10 @@ GET /api/method                             -> Method
 GET /api/live                               -> LiveFeed
 GET /api/wire?limit=N                       -> Wire
 GET /api/events?kind=K&limit=N              -> Events
+
+POST /api/subscribe  {"email": "..."}       -> 202; a confirmation link is emailed
+POST /api/subscribe/confirm?token=T         -> 204, or 404 for an unknown token
+POST /api/unsubscribe?token=T               -> 204
 """
 from pydantic import BaseModel
 
@@ -174,3 +178,7 @@ class EventSource(BaseModel):
 class Events(BaseModel):
     sources: list[EventSource]
     events: list[Event]           # newest first
+
+
+class Subscription(BaseModel):
+    email: str
