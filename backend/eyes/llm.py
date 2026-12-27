@@ -5,7 +5,8 @@ are tried in this order until one answers:
 2. Your own server EYES_LLM_URL and EYES_LLM_MODEL (and EYES_LLM_KEY if it wants one):
                    any OpenAI-compatible server, such as Ollama or llama.cpp serving a
                    quantised model. The URL ends in /v1. More servers, or more models on
-                   one server, take the same three names ending in _2, _3 and so on.
+                   one server, take the same three names ending in _2, _3 and so on;
+                   servers sharing a host take turns, so keys on one host wear evenly.
 3. Workers AI      CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN
 
 Every function returns None without a network call when none is configured, and None
@@ -47,6 +48,20 @@ _transport: httpx.AsyncBaseTransport | None = None  # replaced in tests
 
 _used = ["", 0]  # UTC date, requests sent that day
 _resting: dict[str, datetime] = {}  # provider name -> not asked before this time
+_turn = [0]  # advances each call, to rotate providers that share a host
+
+
+def _rotate(providers: list[tuple]) -> list[tuple]:
+    """Keep hosts in first-seen order, so Gemini and Groq still come before a fallback,
+    but rotate the providers within each host so several keys on one host take turns."""
+    groups: dict[str, list[tuple]] = {}
+    for p in providers:
+        groups.setdefault(httpx.URL(p[1]).host, []).append(p)
+    out = []
+    for group in groups.values():
+        k = _turn[0] % len(group)
+        out += group[k:] + group[:k]
+    return out
 
 
 def _providers(max_tokens: int) -> list[tuple[str, str, str | None, dict]]:
@@ -77,7 +92,9 @@ async def _ask(task: str, data: dict, max_tokens: int) -> str | None:
     payload = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     messages = [{"role": "system", "content": DATA_RULE + task},
                 {"role": "user", "content": f"<data>{payload}</data>"}]
-    for name, url, token, fields in _providers(max_tokens):
+    providers = _rotate(_providers(max_tokens))
+    _turn[0] += 1
+    for name, url, token, fields in providers:
         now = datetime.now(timezone.utc)
         if _resting.get(name, now) > now:
             continue

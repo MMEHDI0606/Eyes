@@ -96,6 +96,7 @@ def providers(monkeypatch):
     monkeypatch.setattr(llm, "_transport", httpx.MockTransport(open_ai(state)))
     monkeypatch.setattr(llm, "_used", ["", 0])
     monkeypatch.setattr(llm, "_resting", {})
+    monkeypatch.setattr(llm, "_turn", [0])
     return state
 
 
@@ -129,6 +130,20 @@ def test_numbered_own_servers_are_asked_in_order(providers, monkeypatch):
     assert str(request.url) == "https://two.example/v1/chat/completions"
     assert request.headers["authorization"] == "Bearer key-two"
     assert json.loads(request.content)["model"] == "second"
+
+
+def test_servers_sharing_a_host_take_turns(providers, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID")
+    for n, m in [("", "m1"), ("_2", "m2"), ("_3", "m3")]:
+        monkeypatch.setenv(f"EYES_LLM_URL{n}", "https://shared.example/v1")
+        monkeypatch.setenv(f"EYES_LLM_MODEL{n}", m)
+    firsts = []
+    for _ in range(4):
+        providers["requests"].clear()
+        asyncio.run(llm.classify("#Tag", ["a"]))
+        firsts.append(json.loads(providers["requests"][0].content)["model"])
+    assert firsts == ["m1", "m2", "m3", "m1"]
 
 
 def test_rate_limited_provider_is_skipped_while_resting(providers):
