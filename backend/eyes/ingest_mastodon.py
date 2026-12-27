@@ -21,6 +21,9 @@ INSTANCES = ("mas.to", "mastodon.world", "mastodonapp.uk", "mstdn.jp", "piaille.
 BRIDGE_SUFFIX = "@bsky.brid.gy"
 USER_AGENT = "Eyes/0.1 (+https://github.com/MMEHDI0606/Eyes)"
 
+# The largest server, asked how many of its accounts used a tag on each recent day.
+HISTORY_INSTANCE = "mastodon.social"
+
 POLL_SECONDS = 20
 RETRY_SECONDS = 60
 PAGE_SIZE = 40  # the API maximum
@@ -58,6 +61,19 @@ def mentions_from_status(status: dict, instance: str) -> list[Mention]:
          if a.get("type") in ("image", "gifv", "video")), "")
     return [Mention("mastodon", author, key, display, lang, created_at, url, text, media, sensitive)
             for key, display in topics.extract(text, [t["name"] for t in status["tags"]])]
+
+
+async def tag_days(tag: str) -> list[int] | None:
+    """Accounts that used a tag on each of the last seven days, today first. None when
+    the server did not answer."""
+    try:
+        async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=10) as client:
+            response = await client.get(f"https://{HISTORY_INSTANCE}/api/v1/tags/{tag}")
+            response.raise_for_status()
+            return [int(day["accounts"]) for day in response.json()["history"]]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+        log.warning("no tag history from %s: %r", HISTORY_INSTANCE, e)
+        return None
 
 
 async def _poll(client: httpx.AsyncClient, instance: str, since: int, counter: Counter,

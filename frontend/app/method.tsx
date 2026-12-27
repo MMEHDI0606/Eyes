@@ -17,6 +17,7 @@ const LIMITS = [
   'The posts shown are unverified.',
   'A topic is left out when a set share of its authors marked their own posts as sensitive; the share is listed under the parameters below. Posts that are not marked can still contain images you would not choose to see.',
   'A topic is also left out when most of its authors attached a picture, and when it was already as busy on two days a week or more ago, as tags used every day or every week are. Either rule can leave out a real story; the numbers are listed under the parameters below.',
+  'A topic is not shown as rising either when its tag is in use every day, which Eyes reads from the daily counts of the largest Mastodon server. Tags about long-running wars and politics are in use every day too, so a rise inside one of those is only shown once the tag has over twice the accounts of its usual day.',
 ];
 
 export default function MethodScreen() {

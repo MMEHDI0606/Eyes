@@ -51,8 +51,10 @@ def store():
     return s
 
 
-def evaluate(s, now, check):
-    return asyncio.run(gaps.evaluate(s, now, check))
+def evaluate(s, now, check, days=(0,) * 7):
+    async def history(tag):
+        return days and list(days)
+    return asyncio.run(gaps.evaluate(s, now, check, history))
 
 
 def test_lifecycle(store):
@@ -229,6 +231,21 @@ def test_topic_as_busy_on_two_days_a_week_or_more_ago_is_not_flagged(store, days
 def test_open_gap_goes_on_when_its_topic_was_as_busy_before(store):
     (gid,) = evaluate(store, NOW, Check())
     busy_before(store, (7, 14))
+    spike(store, NOW + HOUR)
+    observe(store, config.bucket_start(NOW))
+    assert evaluate(store, NOW + HOUR, Check()) == [gid]
+    assert store.get_gap(gid)["spike_ended_at"] is None and len(store.list_gaps()) == 1
+
+
+@pytest.mark.parametrize("days, flagged", [((20,) * 7, 0), ((40, 3, 1, 2, 0, 0, 0), 1), (None, 1)])
+def test_tag_in_use_every_day_is_not_flagged(store, days, flagged):
+    check = Check()
+    assert len(evaluate(store, NOW, check, days)) == flagged and len(check.calls) == flagged
+
+
+def test_open_gap_goes_on_when_its_tag_is_in_use_every_day(store):
+    (gid,) = evaluate(store, NOW, Check())
+    store.set_tag_days("tag", NOW, [20] * 7)
     spike(store, NOW + HOUR)
     observe(store, config.bucket_start(NOW))
     assert evaluate(store, NOW + HOUR, Check()) == [gid]

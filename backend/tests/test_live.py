@@ -99,6 +99,30 @@ def test_topic_that_was_as_busy_on_two_days_a_week_or_more_ago_is_not_rising(sto
     assert {i.topic for i in live.Feed().snapshot(store, NOW).items} == {"once", "grown", "story"}
 
 
+def test_tag_in_use_every_day_is_not_rising(store):
+    asked = []
+
+    async def history(tag):
+        asked.append(tag)
+        return {"story": [40, 3, 1, 2, 0, 0, 0], "habit": [20, 22, 19, 25, 21, 9, 23]}.get(tag)
+
+    async def down(tag):
+        return None
+
+    for name, bluesky in (("story", 40), ("habit", 30), ("unanswered", 20)):
+        topic(store, name, CURRENT, bluesky)
+    asyncio.run(live.learn_habits(store, NOW, history))
+    assert [i.topic for i in live.Feed().snapshot(store, NOW).items] == ["story", "unanswered"]
+    # An answer is kept for an hour, and stays in use after that while there is no new one.
+    asyncio.run(live.learn_habits(store, NOW + timedelta(minutes=30), history))
+    assert asked == ["story", "habit", "unanswered", "unanswered"]
+    later = NOW + timedelta(minutes=61)
+    asyncio.run(live.learn_habits(store, later, down))
+    assert [i.topic for i in live.Feed().snapshot(store, later).items] == ["story", "unanswered"]
+    asyncio.run(live.learn_habits(store, later, history))
+    assert asked[4:] == ["story", "habit", "unanswered"]
+
+
 def test_snapshot_is_ready_before_any_news_check(store):
     topic(store, "unseen", CURRENT, 30)
     (item,) = live.Feed().snapshot(store, NOW).items

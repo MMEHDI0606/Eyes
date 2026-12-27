@@ -86,6 +86,21 @@ def test_run_pages_dedupes_across_instances_and_survives_a_failing_one(monkeypat
     assert all(r.headers["user-agent"] == ingest_mastodon.USER_AGENT for r in requests)
 
 
+def test_tag_days_are_the_accounts_of_each_day_or_none_without_an_answer(monkeypatch):
+    def handler(request):
+        if request.url.path == "/api/v1/tags/down":
+            return httpx.Response(503)
+        return httpx.Response(200, json={"name": "خبریں", "history": [
+            {"day": "1798329600", "accounts": "12", "uses": "20"},
+            {"day": "1798243200", "accounts": "3", "uses": "4"}]})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(ingest_mastodon.httpx, "AsyncClient", lambda **kw: real_client(
+        transport=httpx.MockTransport(handler), **kw))
+    assert asyncio.run(ingest_mastodon.tag_days("خبریں")) == [12, 3]
+    assert asyncio.run(ingest_mastodon.tag_days("down")) is None
+
+
 def test_media_is_the_preview_of_the_first_picture_or_video():
     attachments = [{"type": "audio", "preview_url": None},
                    {"type": "image", "preview_url": "https://b.example/small.png"}]
