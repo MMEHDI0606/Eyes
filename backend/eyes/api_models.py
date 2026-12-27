@@ -140,6 +140,7 @@ class LiveFeed(BaseModel):
 
 class Headline(BaseModel):
     title: str
+    title_en: str | None          # model translation; null for English and until translated
     url: str
     publisher: str
     lang: str
@@ -156,7 +157,8 @@ class Wire(BaseModel):
 class Event(BaseModel):
     id: str                       # unique across sources, e.g. "usgs:us7000abcd"
     source: str                   # EventSource.source
-    kind: str                     # "earthquake" | "disaster" | "outbreak" | "internet_outage"
+    # "earthquake" | "disaster" | "outbreak" | "internet_outage" | "blocking" | "conflict"
+    kind: str
     title: str
     url: str                      # the source's own page for the event
     time: str                     # UTC ISO; when it happened or was published
@@ -164,10 +166,11 @@ class Event(BaseModel):
     lat: float | None
     lon: float | None
     severity: str | None          # as the source states it, e.g. "M 5.5", "Orange alert"
+    country: str | None = None    # ISO 3166-1 alpha-2, from sources that report by country
 
 
 class EventSource(BaseModel):
-    source: str                   # "usgs" | "gdacs" | "eonet" | "who" | "ioda"
+    source: str                   # "usgs" | "gdacs" | "eonet" | "who" | "ioda" | "ooni" | "gdelt" | "wikipedia"
     name: str
     url: str
     ok: bool                      # false when the newest fetch failed; older events are kept

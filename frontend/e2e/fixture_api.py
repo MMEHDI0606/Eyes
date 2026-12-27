@@ -183,24 +183,29 @@ def live_feed(now: datetime, gap_id: int, image_url: str) -> LiveFeed:
 
 
 def wire(now: datetime) -> Wire:
-    def headline(minutes: int, lang: str, publisher: str, title: str) -> Headline:
-        return Headline(title=title, url=f"https://{publisher}/{minutes}", publisher=publisher,
-                        lang=lang, published_at=iso(now - timedelta(minutes=minutes)))
+    def headline(minutes: int, lang: str, publisher: str, title: str,
+                 title_en: str | None = None) -> Headline:
+        return Headline(title=title, title_en=title_en, url=f"https://{publisher}/{minutes}",
+                        publisher=publisher, lang=lang,
+                        published_at=iso(now - timedelta(minutes=minutes)))
 
     return Wire(fetched_at=iso(now), feeds_answered=128, feeds_total=131, headlines=[
         headline(6, "en", "news.example.com", "Town library extends its opening hours"),
         headline(14, "fr", "journal.example.org", "La bibliothèque ouvre plus longtemps"),
         headline(31, "ar", "sahifa.example.org", "المكتبة تفتح أبوابها مساء"),
         headline(75, "en", "daily.example.com", "New timetable for the harbour tram"),
+        headline(90, "ar", "akhbar.example.org", "افتتاح حديقة جديدة قرب الميناء",
+                 "A new garden opens near the harbour"),
     ])
 
 
 def events(now: datetime) -> Events:
     def event(source: str, kind: str, hours: float, title: str, place: str | None,
-              severity: str | None, lat: float | None = None, lon: float | None = None) -> Event:
+              severity: str | None, lat: float | None = None, lon: float | None = None,
+              country: str | None = None) -> Event:
         return Event(id=f"{source}:{kind}", source=source, kind=kind, title=title,
                      url=f"https://example.org/{source}/{kind}", time=iso(now - timedelta(hours=hours)),
-                     place=place, lat=lat, lon=lon, severity=severity)
+                     place=place, lat=lat, lon=lon, severity=severity, country=country)
 
     def origin(source: str, name: str, ok: bool = True) -> EventSource:
         return EventSource(source=source, name=name, url=f"https://example.org/{source}", ok=ok,
@@ -208,7 +213,9 @@ def events(now: datetime) -> Events:
 
     return Events(
         sources=[origin("usgs", "Example earthquake feed"), origin("gdacs", "Example disaster feed"),
-                 origin("who", "Example outbreak feed"), origin("ioda", "Example outage feed", ok=False)],
+                 origin("who", "Example outbreak feed"), origin("ioda", "Example outage feed", ok=False),
+                 origin("ooni", "Example blocking feed"), origin("gdelt", "Example fighting feed"),
+                 origin("wikipedia", "Example war list")],
         events=[
             event("usgs", "earthquake", 0.5, "M 5.5 earthquake, 40 km off Example Bay", "Example Bay",
                   "M 5.5", -6.2, 130.1),
@@ -216,6 +223,12 @@ def events(now: datetime) -> Events:
                   23.7, 90.4),
             event("ioda", "internet_outage", 5, "Connectivity drop in Example Province",
                   "Example Province", None),
+            event("gdelt", "conflict", 6, "Shelling reported: Example Town", "Example Town",
+                  "12 news reports in a day", 15.6, 32.5),
+            event("ooni", "blocking", 20, "Example App failing in tests: Example Republic",
+                  "Example Republic", "95% of tests failed", country="BD"),
+            event("wikipedia", "conflict", 22, "Deaths in armed conflict in 2025: Colombia",
+                  "Colombia", "2,304 deaths in 2025"),
             event("who", "outbreak", 60, "Measles in Example District", None, None),
         ])
 

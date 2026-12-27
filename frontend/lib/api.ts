@@ -132,6 +132,7 @@ export interface LiveFeed {
 
 export interface Headline {
   title: string;
+  title_en: string | null;
   url: string;
   publisher: string;
   lang: string;
@@ -156,6 +157,8 @@ export interface WorldEvent {
   lat: number | null;
   lon: number | null;
   severity: string | null;
+  /** ISO 3166-1 alpha-2, from sources that report by country. */
+  country: string | null;
 }
 
 export interface EventSource {

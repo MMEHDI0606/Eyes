@@ -136,13 +136,16 @@ async def classify(display: str, texts: list[str]) -> str | None:
     return label if label in TOPIC_CLASSES else "other"
 
 
-async def translate(texts: list[str], lang: str) -> list[str] | None:
-    """English translations, same length and order as `texts`."""
+async def translate(texts: list[str], lang: str | None) -> list[str] | None:
+    """English translations, same length and order as `texts`. `lang` is the language most
+    of them are in, or None when they are in various languages."""
     if not texts:
         return []
     answer = await _ask(
-        f"Translate every post to English. Most are in the language with code '{lang}'. "
-        "Keep names, hashtags and links. Answer with only a JSON array of strings, one "
+        "Translate every post to English. "
+        + ("The posts are in various languages. " if lang is None
+           else f"Most are in the language with code '{lang}'. ")
+        + "Keep names, hashtags and links. Answer with only a JSON array of strings, one "
         f"per post in the same order, exactly {len(texts)} items.",
         {"posts": texts}, 8000)
     if answer is None:

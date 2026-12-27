@@ -63,6 +63,15 @@ def test_translate(model, answer, expected):
     assert len(model["requests"]) == 1
 
 
+def test_translate_names_a_language_only_when_given_one(model):
+    model["answer"] = '["one", "two"]'
+    assert asyncio.run(llm.translate(["a", "b"], "ar")) == ["one", "two"]
+    assert asyncio.run(llm.translate(["a", "b"], None)) == ["one", "two"]
+    one, various = (json.loads(r.content)["messages"][0]["content"] for r in model["requests"])
+    assert "language with code 'ar'" in one
+    assert "various languages" in various and "language with code" not in various
+
+
 def test_summarize(model):
     model["answer"] = "Posters say that something happened.\n"
     assert asyncio.run(llm.summarize("#Tag", ["a"])) == "Posters say that something happened."

@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import (baseline, config, coverage, events as event_sources, gaps, ingest_bluesky,
-               ingest_mastodon, live, newsletter)
+               ingest_mastodon, live, llm, newsletter)
 from .api_models import (ArticleOut, CoverageOut, Events, GapDetail, GapList, GapSummary,
                          Headline, IngestionStatus, LiveFeed, Method, Parameter, Sample,
                          SeriesPoint, Source, Subscription, Wire)
@@ -33,6 +33,11 @@ NEWSLETTER_SECONDS = 600
 # The UTC hour from which the day's issue is sent. Unset, issues are only sent by hand.
 NEWSLETTER_HOUR = os.getenv("EYES_NEWSLETTER_HOUR")
 WIRE_HEADLINES = 300
+# Headlines given to the model in one call: their translations must fit well inside the
+# 8000 tokens llm.translate allows for an answer.
+WIRE_TRANSLATED_PER_CALL = 50
+# The wire is refreshed 96 times a day and shares llm.DAILY_CALLS with everything else.
+WIRE_TRANSLATE_CALLS = 2
 SERIES_BUCKETS = 72
 COVERAGE_SHOWN = 10
 ADDRESS = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
@@ -52,6 +57,39 @@ async def _every(seconds: int, stop: asyncio.Event, step) -> None:
             await asyncio.wait_for(stop.wait(), seconds)
         except asyncio.TimeoutError:
             pass
+
+
+_translated: dict[str, str] = {}  # headline URL -> English title, for headlines on the wire
+
+
+async def refresh_wire() -> None:
+    now = datetime.now(timezone.utc)
+    try:
+        answered, found = await coverage.headlines(now)
+    except coverage.Unreachable as e:
+        log.warning("news wire not refreshed: %s", e)
+        return
+    found = found[:WIRE_HEADLINES]
+    for url in _translated.keys() - {item.url for _, item in found}:
+        del _translated[url]
+
+    def publish():
+        app.state.wire = Wire(
+            fetched_at=iso(now), feeds_answered=answered, feeds_total=len(coverage.FEEDS),
+            headlines=[Headline(title=item.title, title_en=_translated.get(item.url),
+                                url=item.url, publisher=feed["name"], lang=feed["lang"],
+                                published_at=iso(item.published))
+                       for feed, item in found])
+
+    # Shown before the model is asked, which can take minutes, and again after it.
+    publish()
+    foreign = [item for feed, item in found if item.url not in _translated
+               and feed["lang"].lower().split("-")[0] not in ("", "en")]
+    for start in range(0, len(foreign), WIRE_TRANSLATED_PER_CALL)[:WIRE_TRANSLATE_CALLS]:
+        chunk = foreign[start:start + WIRE_TRANSLATED_PER_CALL]
+        for item, title in zip(chunk, await llm.translate([i.title for i in chunk], None) or []):
+            _translated[item.url] = title
+    publish()
 
 
 @asynccontextmanager
@@ -79,19 +117,6 @@ async def lifespan(app: FastAPI):
         app.state.live = feed.snapshot(store, datetime.now(timezone.utc))
         await feed.work(store, datetime.now(timezone.utc))
         app.state.live = feed.snapshot(store, datetime.now(timezone.utc))
-
-    async def refresh_wire():
-        now = datetime.now(timezone.utc)
-        try:
-            answered, found = await coverage.headlines(now)
-        except coverage.Unreachable as e:
-            log.warning("news wire not refreshed: %s", e)
-            return
-        app.state.wire = Wire(
-            fetched_at=iso(now), feeds_answered=answered, feeds_total=len(coverage.FEEDS),
-            headlines=[Headline(title=item.title, url=item.url, publisher=feed["name"],
-                                lang=feed["lang"], published_at=iso(item.published))
-                       for feed, item in found[:WIRE_HEADLINES]])
 
     async def refresh_events():
         app.state.events = await event_sources.refresh(
