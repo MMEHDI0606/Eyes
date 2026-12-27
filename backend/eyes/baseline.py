@@ -34,9 +34,13 @@ def history_for(store: Store, topic: str, bucket: str,
     return list(totals.values())
 
 
-def spiking(store: Store, topic: str, last_complete_bucket: str) -> tuple[bool, float]:
+def spiking(store: Store, topic: str, last_complete_bucket: str,
+            min_authors: int | None = None) -> tuple[bool, float]:
     """Whether every one of the last CONSECUTIVE_WINDOWS complete buckets passes the
-    spike rule, and the z of the last one (0.0 when the topic cannot be scored)."""
+    spike rule with `min_authors` (MIN_AUTHORS unless given), and the z of the last one
+    (0.0 when the topic cannot be scored)."""
+    if min_authors is None:
+        min_authors = config.MIN_AUTHORS
     run = [*config.previous_buckets(last_complete_bucket, config.CONSECUTIVE_WINDOWS - 1),
            last_complete_bucket]
     history = history_for(store, topic, run[0])
@@ -50,7 +54,7 @@ def spiking(store: Store, topic: str, last_complete_bucket: str) -> tuple[bool, 
     def passes(by_network: dict[str, int]) -> bool:
         total = sum(by_network.values())
         present = sum(n >= config.MIN_AUTHORS_PER_NETWORK for n in by_network.values())
-        return (total >= config.MIN_AUTHORS and present >= config.NETWORKS_REQUIRED
+        return (total >= min_authors and present >= config.NETWORKS_REQUIRED
                 and robust_z(total, history) >= config.SPIKE_Z)
 
     return (all(passes(authors[b]) for b in run),

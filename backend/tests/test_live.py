@@ -150,12 +150,12 @@ def test_nothing_is_rising_until_enough_history_exists():
     assert (feed.items, feed.baseline_windows, feed.baseline_needed) == ([], 2, 3)
 
 
-def test_model_describes_uncovered_topics_once_and_writes_the_brief(store, monkeypatch):
+def test_model_labels_checked_topics_once_and_briefs_on_public_affairs(store, monkeypatch):
     asked = []
 
     async def classify(display, texts):
         asked.append(("classify", display, texts))
-        return "public_affairs"
+        return "sport" if display == "#known" else "public_affairs"
 
     async def summarize(display, texts):
         return "Posters say hello."
@@ -170,21 +170,29 @@ def test_model_describes_uncovered_topics_once_and_writes_the_brief(store, monke
     for name, fn in (("classify", classify), ("summarize", summarize),
                      ("translate", translate), ("brief", brief)):
         monkeypatch.setattr(llm, name, fn)
-    topic(store, "unseen", CURRENT, 30)
-    topic(store, "known", CURRENT, 25)
-    check = Check(known={"gdelt": ("a.example", "b.example", "c.example")})
+    topic(store, "known", CURRENT, 30)
+    topic(store, "unseen", CURRENT, 25)
+    topic(store, "unreached", CURRENT, 20)
+    check = Check(known={"gdelt": ("a.example", "b.example", "c.example")},
+                  unreached={"gdelt": None})
     feed = live.Feed()
     first = refresh(store, check, feed)
     again = refresh(store, check, feed, NOW + timedelta(minutes=1))
 
     assert asked == [("classify", "#unseen", ["hola unseen"]),
-                     ("brief", ["#unseen", "#known"], "not_covered")]
+                     ("classify", "#known", ["hola known"]),
+                     ("brief", ["#unseen"], "not_covered")]
     for snapshot in (first, again):
-        unseen, known = snapshot.items
+        unseen, unreached, known = snapshot.items
         assert (unseen.topic_class, unseen.summary) == ("public_affairs", "Posters say hello.")
         assert unseen.posts[0].text_en == "hello unseen"
-        assert (known.topic_class, known.summary) == (None, None)
+        assert (known.topic_class, known.summary) == ("sport", None)
+        assert (unreached.news, unreached.topic_class) == ("pending", None)
         assert snapshot.brief == "People are posting about two things."
+
+    store.upsert_count(CURRENT, "bluesky", "unseen", "#unseen", "en", 25, sensitive=25)
+    left = refresh(store, check, feed, NOW + timedelta(minutes=2))
+    assert ([i.display for i in left.items], left.brief) == (["#unreached", "#known"], None)
 
 
 def test_tags_carried_by_the_same_posts_are_shown_once(store):

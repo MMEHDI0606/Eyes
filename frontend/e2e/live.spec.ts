@@ -10,6 +10,12 @@ const card = (page: Page, display: string) =>
 const chip = (page: Page, name: string, label: string) =>
   panel(page, name).getByRole('button', { name: label, exact: true });
 
+/** Opens Live with every rising topic shown: it opens on the public affairs ones. */
+async function openAll(page: Page) {
+  await page.goto('/');
+  await chip(page, 'Rising now', 'All').click();
+}
+
 /** Serves the fixture's answer for an endpoint with some fields replaced. */
 async function change(page: Page, endpoint: string, fields: object) {
   await page.route(`${API}/api/${endpoint}*`, async (route) => {
@@ -19,7 +25,7 @@ async function change(page: Page, endpoint: string, fields: object) {
 }
 
 test('13. Rising panel shows each topic with its news state, figures and class', async ({ page }) => {
-  await page.goto('/');
+  await openAll(page);
   await expect(cards(page)).toHaveCount(6);
   await expect(rising(page).getByText('6 topics', { exact: true })).toBeVisible();
   await expect(rising(page).getByText(/^Updated (just now|\d+ min ago)$/)).toBeVisible();
@@ -43,31 +49,44 @@ test('13. Rising panel shows each topic with its news state, figures and class',
 
 test('13. Counts are described by window when windows are not one hour long', async ({ page }) => {
   await change(page, 'gaps', { window_seconds: 900 });
-  await page.goto('/');
+  await openAll(page);
   await expect(card(page, RUNNING)).toContainText('37 people so far in this window');
   await expect(card(page, '#JardinDeLluvia')).toContainText('22 people in the last full window');
 });
 
-test('13. Rising panel filters by news state and by class', async ({ page }) => {
+test('13. Rising panel opens on public affairs and filters by news state', async ({ page }) => {
   await page.goto('/');
-  await expect(chip(page, 'Rising now', 'All')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip(page, 'Rising now', 'Public affairs')).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards(page).getByRole('heading')).toHaveText([RUNNING]);
+  await expect(rising(page).getByText('6 topics', { exact: true })).toBeVisible();
   await chip(page, 'Rising now', 'Not in the news yet').click();
   await expect(chip(page, 'Rising now', 'Not in the news yet')).toHaveAttribute('aria-pressed', 'true');
-  await expect(chip(page, 'Rising now', 'All')).toHaveAttribute('aria-pressed', 'false');
+  await expect(chip(page, 'Rising now', 'Public affairs')).toHaveAttribute('aria-pressed', 'false');
   await expect(cards(page).getByRole('heading')).toHaveText([RUNNING, '#JardinDeLluvia']);
-  await chip(page, 'Rising now', 'Public affairs').click();
-  await expect(cards(page).getByRole('heading')).toHaveText([RUNNING]);
   await chip(page, 'Rising now', 'All').click();
   await expect(cards(page)).toHaveCount(6);
 });
 
-test('13. The public affairs filter is offered only when topics have a class', async ({ page }) => {
+test('13. Every topic is shown, and no public affairs filter, when no topic has a class', async ({ page }) => {
   const { items } = await (await page.request.get(`${API}/api/live`)).json();
   await change(page, 'live', { items: items.map((i: object) => ({ ...i, topic_class: null })) });
   await page.goto('/');
   await expect(cards(page)).toHaveCount(6);
+  await expect(chip(page, 'Rising now', 'All')).toHaveAttribute('aria-pressed', 'true');
   await expect(chip(page, 'Rising now', 'Not in the news yet')).toBeVisible();
   await expect(chip(page, 'Rising now', 'Public affairs')).toHaveCount(0);
+});
+
+test('13. Rising panel says so when no topic is about public affairs', async ({ page }) => {
+  const { items } = await (await page.request.get(`${API}/api/live`)).json();
+  await change(page, 'live', { items: items.slice(1) });
+  await page.goto('/');
+  await expect(cards(page)).toHaveCount(0);
+  await expect(
+    rising(page).getByText('No rising topic is about public affairs right now. Choose All to see what else is rising.'),
+  ).toBeVisible();
+  await chip(page, 'Rising now', 'All').click();
+  await expect(cards(page)).toHaveCount(5);
 });
 
 test('13. Model-written text is labelled, and the brief is absent when there is none', async ({ page }) => {
@@ -84,7 +103,7 @@ test('13. Model-written text is labelled, and the brief is absent when there is 
 
   await change(page, 'live', { brief: null });
   await page.reload();
-  await expect(cards(page)).toHaveCount(6);
+  await expect(cards(page)).toHaveCount(1);
   await expect(rising(page).getByRole('heading', { name: 'Brief' })).toHaveCount(0);
   await expect(rising(page).getByText(briefNote)).toHaveCount(0);
 });
@@ -106,7 +125,7 @@ test('14. Live posts are labelled unverified, link to the original and can all b
 });
 
 test('14. A translation is shown with the original text', async ({ page }) => {
-  await page.goto('/');
+  await openAll(page);
   const post = card(page, '#طائرات_ورقية').getByRole('article');
   await expect(post.getByText('الطائرات الورقية فوق الشاطئ')).toHaveCSS('direction', 'rtl');
   await expect(post.getByText('English translation', { exact: true })).toBeVisible();
@@ -341,7 +360,7 @@ test('22. Panels refresh at their own intervals, keep old data, and stop when th
   });
   await page.clock.install();
   await page.goto('/');
-  await expect(cards(page)).toHaveCount(6);
+  await expect(cards(page)).toHaveCount(1);
   await expect(page.getByText('Loading…')).toHaveCount(0);
   expect(calls).toEqual({ live: 1, gaps: 1, wire: 1, events: 1 });
 
@@ -359,11 +378,11 @@ test('22. Panels refresh at their own intervals, keep old data, and stop when th
   });
   await page.clock.runFor(30_000);
   await expect.poll(() => calls.live).toBe(4);
-  await expect(cards(page)).toHaveCount(6);
+  await expect(cards(page)).toHaveCount(1);
   await expect(page.getByText('Loading…')).toHaveCount(0);
   answer();
   await expect(rising(page).getByText(/The last refresh failed\.$/)).toBeVisible();
-  await expect(cards(page)).toHaveCount(6);
+  await expect(cards(page)).toHaveCount(1);
 
   await page.clock.runFor(215_000);
   await expect.poll(() => [calls.wire, calls.events]).toEqual([2, 2]);

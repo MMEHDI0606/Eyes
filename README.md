@@ -17,7 +17,9 @@ A gap can mean a story is false, local, or simply slow to be picked up.
 3. A spiking topic is searched in two news baselines: the GDELT DOC 2.0 index and about
    130 publisher RSS feeds. If more than 2 distinct publishers covered it in the last 24
    hours it is dropped. If a baseline cannot be reached, nothing is flagged.
-4. What remains is stored as an open gap and re-checked every 30 minutes for 48 hours.
+4. A model labels what the topic's posts are about. Only a topic labelled as public
+   affairs is flagged, and with that label 15 authors are enough in step 2.
+5. What remains is stored as an open gap and re-checked every 30 minutes for 48 hours.
    When coverage arrives the gap becomes a lag, with the delay in hours.
 
 No topic, hashtag, country or viewpoint is hard-coded. Every threshold is in
@@ -32,8 +34,9 @@ The home page shows what is happening now, in panels that refresh on their own:
   topic's median. It needs 3 hours of history, not 24. Each topic carries its news check
   ("Not in the news yet", "News check pending" or "In the news"), sample posts with
   their images and links, and, when a model is configured, a one-line summary, a topic
-  label, translations and a short brief of the whole feed. A rising topic is not a
-  coverage gap; it becomes one only through the rule above.
+  label, translations and a short brief of the public affairs topics. The feed opens on
+  the topics labelled as public affairs, and "All" shows every rising topic. A rising
+  topic is not a coverage gap; it becomes one only through the rule above.
 - **Coverage gaps.** The open gaps.
 - **News wire.** The newest headlines from the publisher feeds.
 - **World events.** A world map and under it the list: earthquakes (USGS), disaster alerts
@@ -137,11 +140,11 @@ baseline before it can be scored.
 | `EYES_SITE_URL`, `EYES_PUBLIC_API_URL` | Where readers reach the site and the API, for the links in emails. |
 | `EXPO_PUBLIC_API_URL` | API address baked into the web build. |
 
-A model is used to label topics (sport, entertainment and promotion are not flagged),
-translate sample posts, find the English name of a tag in another script, and write the
-one-line summaries and the brief. Headlines on the news wire in other languages are
-translated by a model too, and the original headline is kept. Without any model every
-spiking topic that lacks coverage is flagged and those texts are absent. Keep keys in
+A model is used to label topics (only public affairs are flagged), translate sample
+posts, find the English name of a tag in another script, and write the one-line
+summaries and the brief. Headlines on the news wire in other languages are translated by
+a model too, and the original headline is kept. Without any model every topic that spikes
+with 30 authors and lacks coverage is flagged and those texts are absent. Keep keys in
 the environment, never in the repository.
 
 ### A quantised model on your own machine
@@ -183,7 +186,8 @@ checks `EYES_LLM_KEY` in front of it.
 - Posts shown as samples are unverified. Posts their authors marked as sensitive are
   never shown, but an unmarked post can still carry an image you would not choose to see.
 - With only a few hours of history the live feed also shows tags that rise at the same
-  time every day. A label from the model is the only filter for sport and entertainment.
+  time every day. A label from the model is the only filter for sport and entertainment,
+  and it can be wrong in both directions.
 - The same event can appear twice in world events when two sources report it.
 - Reported fighting is counted from news articles, so a war the news writes little about
   shows few reports or none. The deaths by country are a yearly count that volunteers

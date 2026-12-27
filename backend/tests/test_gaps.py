@@ -114,10 +114,18 @@ def test_unreachable_baseline_is_not_flagged_and_is_retried(store, hosts):
     assert len(evaluate(store, NOW + timedelta(minutes=5), check)) == 1
 
 
-@pytest.mark.parametrize("topic_class, flagged", [
-    ("sport", False), ("entertainment", False), ("promotion", False),
-    ("public_affairs", True), ("other", True), (None, True)])
-def test_class_decides_flagging(store, monkeypatch, topic_class, flagged):
+@pytest.mark.parametrize("bluesky, topic_class, flagged", [
+    (40, "sport", False), (40, "entertainment", False), (40, "promotion", False),
+    (40, "other", False), (40, "public_affairs", True), (40, None, True),
+    # fewer authors than MIN_AUTHORS: flagged only with the label
+    (10, "public_affairs", True), (10, "other", False), (10, None, False),
+    (9, "public_affairs", False)])
+def test_class_decides_flagging(monkeypatch, bluesky, topic_class, flagged):
+    store = Store(":memory:")
+    for b in config.previous_buckets(config.bucket_start(NOW), 60):
+        observe(store, b)
+    spike(store, NOW, bluesky=bluesky)
+
     async def classify(display, texts):
         assert texts == ["hola"]
         return topic_class

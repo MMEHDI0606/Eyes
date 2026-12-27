@@ -19,9 +19,9 @@ const NEWS: Record<NewsState, { label: string; tint: string }> = {
 };
 
 const FILTERS = [
-  ['all', 'All'],
-  ['not_covered', 'Not in the news yet'],
   ['public_affairs', 'Public affairs'],
+  ['not_covered', 'Not in the news yet'],
+  ['all', 'All'],
 ] as const;
 type Filter = (typeof FILTERS)[number][0];
 
@@ -36,7 +36,7 @@ interface Props {
 
 export function RisingPanel({ live, hourly, now }: Props) {
   const { data, error, retry } = live;
-  const [chosen, setChosen] = useState<Filter>('all');
+  const [chosen, setChosen] = useState<Filter>('public_affairs');
   const items = data?.items ?? [];
   const classified = items.some((i) => i.topic_class);
   const filter = chosen === 'public_affairs' && !classified ? 'all' : chosen;
@@ -79,7 +79,11 @@ export function RisingPanel({ live, hourly, now }: Props) {
           )}
           <Status feed={data} unit={hourly ? 'hours' : 'windows'} />
           {items.length > 0 && shown.length === 0 && (
-            <Text style={styles.dense}>No rising topic matches this filter.</Text>
+            <Text style={styles.dense}>
+              {filter === 'public_affairs'
+                ? 'No rising topic is about public affairs right now. Choose All to see what else is rising.'
+                : 'No rising topic matches this filter.'}
+            </Text>
           )}
           {shown.length > 0 && (
             <View role="list" aria-label="Rising topics">

@@ -258,6 +258,9 @@ async def method() -> Method:
                       meaning="Windows in a row that must pass the spike test."),
             Parameter(name="min_authors", value=c.MIN_AUTHORS,
                       meaning="Distinct authors per window, all networks together."),
+            Parameter(name="low_min_authors", value=c.LOW_MIN_AUTHORS,
+                      meaning="Distinct authors per window from which a topic can be "
+                              "flagged when the model labels it as public affairs."),
             Parameter(name="networks_required", value=c.NETWORKS_REQUIRED,
                       meaning="Networks the topic must appear on in each window."),
             Parameter(name="min_authors_per_network", value=c.MIN_AUTHORS_PER_NETWORK,
