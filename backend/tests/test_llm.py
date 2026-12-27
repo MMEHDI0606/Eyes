@@ -95,6 +95,7 @@ def providers(monkeypatch):
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "test-token")
     monkeypatch.setattr(llm, "_transport", httpx.MockTransport(open_ai(state)))
     monkeypatch.setattr(llm, "_used", ["", 0])
+    monkeypatch.setattr(llm, "_resting", {})
     return state
 
 
@@ -115,6 +116,27 @@ def test_own_server_answers_when_gemini_refuses(providers):
     assert str(request.url) == "http://vm.example:11434/v1/chat/completions"
     assert "authorization" not in request.headers
     assert json.loads(request.content)["model"] == "gemma3:4b-it-q4_K_M"
+
+
+def test_numbered_own_servers_are_asked_in_order(providers, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.setenv("EYES_LLM_URL_2", "https://two.example/v1")
+    monkeypatch.setenv("EYES_LLM_MODEL_2", "second")
+    monkeypatch.setenv("EYES_LLM_KEY_2", "key-two")
+    providers["fail"] = "vm.example"
+    assert asyncio.run(llm.classify("#Tag", ["a"])) == "sport"
+    _, request = providers["requests"]
+    assert str(request.url) == "https://two.example/v1/chat/completions"
+    assert request.headers["authorization"] == "Bearer key-two"
+    assert json.loads(request.content)["model"] == "second"
+
+
+def test_rate_limited_provider_is_skipped_while_resting(providers):
+    providers["fail"] = "googleapis"
+    for _ in range(2):
+        assert asyncio.run(llm.classify("#Tag", ["a"])) == "sport"
+    assert [r.url.host for r in providers["requests"]] == [
+        "generativelanguage.googleapis.com", "vm.example", "vm.example"]
 
 
 def test_daily_budget_stops_requests(providers, monkeypatch):

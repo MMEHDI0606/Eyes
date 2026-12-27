@@ -76,7 +76,7 @@ baseline before it can be scored.
 | `EYES_DB_PATH` | SQLite file. Keep it on persistent storage: it holds the baseline. |
 | `EYES_*` | Any threshold in `backend/eyes/config.py`, for example `EYES_SPIKE_Z`. |
 | `GEMINI_API_KEY` | Optional. Model calls go to Gemini first. `EYES_GEMINI_MODEL` picks the model (default `gemini-3.5-flash-lite`). |
-| `EYES_LLM_URL`, `EYES_LLM_MODEL` | Optional. Your own OpenAI-compatible model server, asked when Gemini is not set or does not answer. The URL ends in `/v1`. `EYES_LLM_KEY` if the server wants one. |
+| `EYES_LLM_URL`, `EYES_LLM_MODEL` | Optional. Your own OpenAI-compatible model server, asked when Gemini is not set or does not answer. The URL ends in `/v1`. `EYES_LLM_KEY` if the server wants one. For more servers, or more models on one server, repeat the three names ending in `_2`, `_3` and so on; they are asked in that order. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional. Workers AI, asked last. |
 | `EYES_LLM_DAILY_CALLS` | Model requests allowed per UTC day, default 1000, so a free tier is not overrun. |
 | `EXPO_PUBLIC_API_URL` | API address baked into the web build. |
