@@ -36,10 +36,12 @@ The home page shows what is happening now, in panels that refresh on their own:
   coverage gap; it becomes one only through the rule above.
 - **Coverage gaps.** The open gaps.
 - **News wire.** The newest headlines from the publisher feeds.
-- **World events.** A world map with the earthquakes and disaster alerts that report a
-  position, and under it the list: earthquakes (USGS), disaster alerts (GDACS), natural events (NASA
-  EONET), disease outbreak news (WHO) and drops in internet connectivity by country
-  (IODA), as those sources report them. They are not used in scoring.
+- **World events.** A world map and under it the list: earthquakes (USGS), disaster alerts
+  (GDACS), natural events (NASA EONET), disease outbreak news (WHO), drops in internet
+  connectivity by country (IODA), countries where tests of messaging apps and Tor are
+  failing (OONI), places where the news reports shelling, air strikes or mass violence
+  (GDELT), and the countries with the most deaths in armed conflict in the last counted
+  year (Wikipedia), as those sources report them. They are not used in scoring.
 - **Sources.** Whether each source answered, and when.
 
 A topic is left out of the feed and is not flagged when 30% or more of its authors
@@ -137,9 +139,10 @@ baseline before it can be scored.
 
 A model is used to label topics (sport, entertainment and promotion are not flagged),
 translate sample posts, find the English name of a tag in another script, and write the
-one-line summaries and the brief. Without any model every spiking topic that lacks
-coverage is flagged and those texts are absent. Keep keys in the environment, never in
-the repository.
+one-line summaries and the brief. Headlines on the news wire in other languages are
+translated by a model too, and the original headline is kept. Without any model every
+spiking topic that lacks coverage is flagged and those texts are absent. Keep keys in
+the environment, never in the repository.
 
 ### A quantised model on your own machine
 
@@ -165,7 +168,7 @@ checks `EYES_LLM_KEY` in front of it.
 - `GET /api/method` returns the thresholds and sources in use.
 - `GET /api/live` returns the topics rising now with their news check, posts and summaries.
 - `GET /api/wire?limit=N` returns the newest headlines from the publisher feeds.
-- `GET /api/events?kind=earthquake|disaster|outbreak|internet_outage` returns world events and the state of each event source.
+- `GET /api/events?kind=earthquake|disaster|outbreak|internet_outage|blocking|conflict` returns world events and the state of each event source.
 - `POST /api/subscribe` with `{"email": "..."}` emails a confirmation link. `POST /api/subscribe/confirm?token=T` confirms the address and `POST /api/unsubscribe?token=T` removes it.
 
 ## Known limits
@@ -182,12 +185,18 @@ checks `EYES_LLM_KEY` in front of it.
 - With only a few hours of history the live feed also shows tags that rise at the same
   time every day. A label from the model is the only filter for sport and entertainment.
 - The same event can appear twice in world events when two sources report it.
+- Reported fighting is counted from news articles, so a war the news writes little about
+  shows few reports or none. The deaths by country are a yearly count that volunteers
+  keep on Wikipedia from ACLED's figures: it holds 20 countries and can be months old.
+  A failed OONI test is a sign of blocking and not proof of it.
 
 ## Sources and licence
 
 Social data: Bluesky Jetstream and public Mastodon timelines. News baselines: the GDELT
 Project (gdeltproject.org) and publisher RSS feeds. World events: USGS, GDACS, NASA
-EONET, WHO and IODA (Georgia Tech), the open feeds that World Monitor also reads. The feed list in
+EONET, WHO and IODA (Georgia Tech), the open feeds that World Monitor also reads, with
+OONI (ooni.org), the GDELT event files and Wikipedia's list of ongoing armed conflicts
+(CC BY-SA 4.0). The feed list in
 `backend/eyes/feeds.json` is derived from the World Monitor news catalog
 (github.com/koala73/worldmonitor, AGPL-3.0-only). The coastlines on the map are from
 Natural Earth (naturalearthdata.com, public domain).

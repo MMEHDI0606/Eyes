@@ -161,9 +161,9 @@ test('16. Coverage gaps panel lists the open gaps and links to all of them', asy
 test('17. News wire lists headlines with publisher, language and time', async ({ page }) => {
   await page.goto('/');
   const wire = panel(page, 'News wire');
-  await expect(wire.getByText('4 headlines, 128 of 131 feeds', { exact: true })).toBeVisible();
+  await expect(wire.getByText('5 headlines, 128 of 131 feeds', { exact: true })).toBeVisible();
   const items = wire.getByRole('listitem');
-  await expect(items).toHaveCount(4);
+  await expect(items).toHaveCount(5);
   await expect(items.nth(0)).toContainText(/news\.example\.com, \d+ min ago/);
   await expect(items.nth(0).getByRole('link', { name: 'Town library extends its opening hours' })).toHaveAttribute(
     'href',
@@ -175,33 +175,48 @@ test('17. News wire lists headlines with publisher, language and time', async ({
   await expect(items.nth(2).getByRole('link')).toHaveCSS('direction', 'rtl');
 });
 
+test('17. A translated headline is shown in English with its original and its language', async ({ page }) => {
+  await page.goto('/');
+  const item = panel(page, 'News wire').getByRole('listitem').nth(4);
+  const link = item.getByRole('link', { name: 'A new garden opens near the harbour' });
+  await expect(link).toHaveAttribute('href', 'https://akhbar.example.org/90');
+  await expect(link).toHaveAttribute('lang', 'en');
+  await expect(link).toHaveCSS('direction', 'ltr');
+  const original = item.getByText('افتتاح حديقة جديدة قرب الميناء');
+  await expect(original).toHaveAttribute('lang', 'ar');
+  await expect(original).toHaveCSS('direction', 'rtl');
+  await expect(item).toContainText(/akhbar\.example\.org, AR translated, 1 h \d+ min ago/);
+});
+
 test('18. World events are listed and filter by kind', async ({ page }) => {
   await page.goto('/');
   const events = panel(page, 'World events');
   const items = events.getByRole('listitem');
-  await expect(items).toHaveCount(4);
-  await expect(events.getByText('4 events', { exact: true })).toBeVisible();
+  await expect(items).toHaveCount(7);
+  await expect(events.getByText('7 events', { exact: true })).toBeVisible();
   await expect(items.first().getByText('M 5.5', { exact: true })).toBeVisible();
   await expect(items.first()).toContainText(/Example Bay, \d+ min ago/);
   await expect(items.first().getByRole('link')).toHaveAttribute('href', 'https://example.org/usgs/earthquake');
-  for (const [label, title] of [
+  for (const [label, ...titles] of [
     ['Earthquakes', 'M 5.5 earthquake, 40 km off Example Bay'],
     ['Disasters', 'Flood in Example Valley'],
     ['Outbreaks', 'Measles in Example District'],
     ['Internet outages', 'Connectivity drop in Example Province'],
+    ['Blocked apps', 'Example App failing in tests: Example Republic'],
+    ['Fighting', 'Shelling reported: Example Town', 'Deaths in armed conflict in 2025: Colombia'],
   ]) {
     await chip(page, 'World events', label).click();
     await expect(chip(page, 'World events', label)).toHaveAttribute('aria-pressed', 'true');
-    await expect(items.getByRole('link')).toHaveText([title]);
+    await expect(items.getByRole('link')).toHaveText(titles);
   }
   await chip(page, 'World events', 'All').click();
-  await expect(items).toHaveCount(4);
+  await expect(items).toHaveCount(7);
 });
 
 test('18. Events with a position are marked on the map, and a pressed mark is named', async ({ page }) => {
   await page.goto('/');
   const events = panel(page, 'World events');
-  await expect(events.getByRole('img', { name: 'World map with 2 events marked' })).toBeVisible();
+  await expect(events.getByRole('img', { name: 'World map with 3 events marked' })).toBeVisible();
   await expect(events.getByRole('link', { name: 'Flood in Example Valley' })).toHaveCount(1);
   await events.locator('svg circle').last().click();
   await expect(events.getByRole('link', { name: 'Flood in Example Valley' })).toHaveCount(2);
@@ -210,10 +225,43 @@ test('18. Events with a position are marked on the map, and a pressed mark is na
   await expect(events.getByRole('link', { name: 'Flood in Example Valley' })).toHaveCount(0);
 });
 
+test('18. A pressed country lists its events, and the map zooms', async ({ page }) => {
+  await page.goto('/');
+  const events = panel(page, 'World events');
+  const items = events.getByRole('listitem');
+  const map = events.locator('svg').first();
+  // Bangladesh has the flood by its position and the blocked app by its country code, and
+  // Colombia has the count of deaths by its name. The outlines are in the order of the names.
+  const [amber, sudan] = ['#fbbf24', '#ff6b6b'].map((tint) => map.locator(`path[fill="${tint}"]`));
+  await expect(amber).toHaveCount(2);
+  await expect(sudan).toHaveCount(1);
+  await amber.last().click({ force: true });
+  await expect(events.getByText('Colombia', { exact: true })).toBeVisible();
+  await expect(items.getByRole('link')).toHaveText(['Deaths in armed conflict in 2025: Colombia']);
+  await amber.first().click({ force: true });
+  await expect(events.getByText('Bangladesh', { exact: true })).toBeVisible();
+  await expect(items.getByRole('link')).toHaveText([
+    'Flood in Example Valley',
+    'Example App failing in tests: Example Republic',
+  ]);
+  await sudan.click({ force: true });
+  await expect(items.getByRole('link')).toHaveText(['Shelling reported: Example Town']);
+  await events.getByRole('button', { name: 'Show all countries' }).click();
+  await expect(items).toHaveCount(7);
+
+  await expect(map).toHaveAttribute('viewBox', '0 0 360 142');
+  await events.getByRole('button', { name: 'Zoom out' }).click();
+  await expect(map).toHaveAttribute('viewBox', '0 0 360 142');
+  await events.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(map).toHaveAttribute('viewBox', '90 35.5 180 71');
+  await events.getByRole('button', { name: 'Reset map' }).click();
+  await expect(map).toHaveAttribute('viewBox', '0 0 360 142');
+});
+
 test('18. The overview counts what the panels hold', async ({ page }) => {
   await page.goto('/');
   const overview = page.locator('#overview');
-  for (const text of ['6Topics rising', '3Open coverage gaps', '4World events', '128/131News feeds answering']) {
+  for (const text of ['6Topics rising', '3Open coverage gaps', '7World events', '128/131News feeds answering']) {
     await expect(overview.getByText(text.replace(/^[\d/]+/, ''), { exact: true }).locator('..')).toHaveText(text);
   }
 });
@@ -221,9 +269,9 @@ test('18. The overview counts what the panels hold', async ({ page }) => {
 test('19. Sources panel shows the state of every source', async ({ page }) => {
   await page.goto('/');
   const sources = panel(page, 'Sources');
-  await expect(sources.getByText('6 of 7 OK', { exact: true })).toBeVisible();
+  await expect(sources.getByText('9 of 10 OK', { exact: true })).toBeVisible();
   const row = (name: string) => sources.getByRole('listitem').filter({ hasText: name });
-  await expect(sources.getByRole('listitem')).toHaveCount(7);
+  await expect(sources.getByRole('listitem')).toHaveCount(10);
   for (const name of ['Bluesky', 'Mastodon', 'Publisher news feeds', 'Example earthquake feed']) {
     await expect(row(name).getByText('OK', { exact: true })).toBeVisible();
   }

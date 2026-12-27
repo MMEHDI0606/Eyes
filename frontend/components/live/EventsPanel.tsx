@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { ExternalLink } from '@/components/external-link';
@@ -6,7 +6,7 @@ import { styles, tinted, wrap } from '@/components/gaps/styles';
 import type { Events, Loaded } from '@/lib/api';
 import { ago, count } from '@/lib/format';
 import { Chips } from './Chips';
-import { EventMap, severityTint } from './EventMap';
+import { countryOf, EventMap, severityTint } from './EventMap';
 import { Panel } from './Panel';
 import { rows } from './styles';
 
@@ -16,18 +16,23 @@ const KINDS = [
   ['disaster', 'Disasters'],
   ['outbreak', 'Outbreaks'],
   ['internet_outage', 'Internet outages'],
+  ['blocking', 'Blocked apps'],
+  ['conflict', 'Fighting'],
 ] as const;
 
 export function EventsPanel({ events, now }: { events: Loaded<Events>; now: string }) {
   const { data, error, retry } = events;
   const [kind, setKind] = useState<(typeof KINDS)[number][0]>('all');
-  const shown = data?.events.filter((e) => kind === 'all' || e.kind === kind) ?? [];
+  const [country, setCountry] = useState<string>();
+  const where = useMemo(() => new Map(data?.events.map((e) => [e.id, countryOf(e)])), [data]);
+  const ofKind = data?.events.filter((e) => kind === 'all' || e.kind === kind) ?? [];
+  const shown = ofKind.filter((e) => country === undefined || where.get(e.id) === country);
   const fetched = data?.sources.flatMap((s) => s.fetched_at ?? []).sort().at(-1);
   return (
     <Panel
       id="events"
       title="World events"
-      about="Earthquakes, disasters, outbreaks and internet outages, as public agencies report them."
+      about="Earthquakes, disasters, outbreaks, internet outages, blocked apps, wars and reported fighting, as public sources report them."
       count={data && count(data.events.length, 'event')}
       updatedAt={fetched}
       now={now}
@@ -37,7 +42,7 @@ export function EventsPanel({ events, now }: { events: Loaded<Events>; now: stri
         data && (
           <>
             <Chips label="Filter events by kind" options={KINDS} value={kind} onChange={setKind} />
-            <EventMap events={shown} now={now} />
+            <EventMap events={ofKind} now={now} where={where} country={country} onCountry={setCountry} />
           </>
         )
       }>
@@ -46,9 +51,11 @@ export function EventsPanel({ events, now }: { events: Loaded<Events>; now: stri
           <Text style={styles.dense}>
             {fetched === undefined
               ? 'No data yet.'
-              : kind === 'all'
-                ? 'The sources list no events.'
-                : 'The sources list no events of this kind.'}
+              : country !== undefined
+                ? 'The sources list no events in this country.'
+                : kind === 'all'
+                  ? 'The sources list no events.'
+                  : 'The sources list no events of this kind.'}
           </Text>
         ) : (
           <View role="list" aria-label="Events">

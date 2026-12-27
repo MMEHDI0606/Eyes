@@ -17,6 +17,7 @@ const LIMITS = [
   'The posts shown are unverified.',
   'A topic is left out when a set share of its authors marked their own posts as sensitive; the share is listed under the parameters below. Posts that are not marked can still contain images you would not choose to see.',
   'A topic is also left out when most of its authors attached a picture, and when it was already as busy on two days a week or more ago, as tags used every day or every week are. Either rule can leave out a real story; the numbers are listed under the parameters below.',
+  'On the map, reported fighting is counted from news articles, so a war the news writes little about shows few reports or none. The deaths by country are a yearly count that volunteers keep on Wikipedia from the figures of ACLED: it holds 20 countries and can be months old. A failed test of an app is a sign of blocking, not proof of it.',
   'A topic is not shown as rising either when its tag is in use every day, which Eyes reads from the daily counts of the largest Mastodon server. Tags about long-running wars and politics are in use every day too, so a rise inside one of those is only shown once the tag has over twice the accounts of its usual day.',
 ];
 
@@ -56,7 +57,9 @@ export default function MethodScreen() {
           far are compared with the topic’s usual full window, so a topic appears here before it can be
           recorded as a coverage gap. A topic on the live feed is rising; it is not yet a coverage gap.
           The news wire and world events panels show what publishers and public agencies are reporting, as
-          they report it. They are not used in scoring.
+          they report it. They are not used in scoring. Headlines in other languages are translated to
+          English by a language model, which can be wrong, and the original headline is shown with each
+          translation.
         </Text>
       </View>
       <View style={styles.stack}>
