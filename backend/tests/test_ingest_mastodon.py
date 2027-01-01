@@ -1,11 +1,12 @@
 import asyncio
+import json
 from datetime import datetime, timezone
 
 import httpx
 import pytest
 
 from eyes import ingest_mastodon
-from eyes.ingest_mastodon import mentions_from_status
+from eyes.ingest_mastodon import mentions_from_note, mentions_from_status
 
 STATUS = {
     "id": "115785000000000000", "created_at": "2026-12-26T10:50:03.000Z", "language": "en-GB",
@@ -116,8 +117,71 @@ def test_instance_that_shows_nothing_new_is_asked_less_often(monkeypatch):
     assert waits == [7, 20, 40, 80, 160, 300, 300, 20]
 
 
+NOTE = {
+    "id": "aabbcc", "createdAt": "2026-12-26T10:50:03.000Z", "text": "Tom & Jo said #SomeTag",
+    "cw": None, "renote": None, "tags": ["sometag"], "files": [],
+    "user": {"username": "Ann", "host": None, "isBot": False}}
+
+
+def test_note_becomes_mentions_with_the_ids_mastodon_uses():
+    (m,) = mentions_from_note(NOTE, "b.example")
+    assert (m.network, m.author, m.topic, m.display, m.lang) == (
+        "mastodon", "ann@b.example", "sometag", "#SomeTag", "und")
+    assert m.url == "https://b.example/notes/aabbcc"
+    assert m.created_at == datetime(2026, 12, 26, 10, 50, 3, tzinfo=timezone.utc)
+    remote = NOTE | {"user": NOTE["user"] | {"host": "B.example"},
+                     "uri": "https://b.example/users/Ann/statuses/1"}
+    assert mentions_from_note(remote, "m.example")[0].author == m.author
+    assert mentions_from_note(remote, "m.example")[0].url == remote["uri"]
+
+
+def test_notes_of_bots_and_bridged_accounts_ignored():
+    assert mentions_from_note(NOTE | {"user": NOTE["user"] | {"isBot": True}}, "b.example") == []
+    bridged = NOTE | {"user": NOTE["user"] | {"host": "bsky.brid.gy"}}
+    assert mentions_from_note(bridged, "b.example") == []
+
+
+def test_note_with_a_warning_or_a_sensitive_file_carries_no_media():
+    files = [{"type": "image/png", "thumbnailUrl": "https://b.example/small.png",
+              "isSensitive": False}]
+    (m,) = mentions_from_note(NOTE | {"files": files}, "b.example")
+    assert (m.media, m.sensitive) == ("https://b.example/small.png", False)
+    (m,) = mentions_from_note(NOTE | {"files": files, "cw": ""}, "b.example")
+    assert (m.media, m.sensitive) == ("", True)
+    (m,) = mentions_from_note(NOTE | {"files": [files[0] | {"isSensitive": True}]}, "b.example")
+    assert (m.media, m.sensitive) == ("", True)
+
+
+def test_misskey_server_is_paged_back_in_time_and_renotes_are_skipped(monkeypatch):
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        first_page = len(bodies) == 1
+        notes = [NOTE | {"id": f"{first_page}{i}", "createdAt": "2026-12-26T10:50:03.000Z"}
+                 for i in range(ingest_mastodon.MISSKEY_PAGE_SIZE if first_page else 2)]
+        notes[0] = notes[0] | {"text": None, "renote": NOTE}
+        notes[1] = notes[1] | {"uri": "https://b.example/seen"}
+        return httpx.Response(200, json=notes)
+
+    async def poll():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await ingest_mastodon._poll_misskey(
+                client, "m.example", 0, counter, {"https://b.example/seen": None})
+
+    counter = FakeCounter()
+    resume, new = asyncio.run(poll())
+    assert new and counter.posts == [ingest_mastodon.MISSKEY_PAGE_SIZE - 2, 0]
+    assert set(counter.authors) == {"ann@m.example"}
+    assert bodies[0]["untilDate"] == resume >> 16 > bodies[0]["sinceDate"]
+    assert bodies[1]["untilDate"] == 1798282203000
+    assert len(bodies) == 2
+
+
 def test_instances_are_listed_once():
-    instances = ingest_mastodon.INSTANCES + ingest_mastodon.MEMBERS_ONLY
+    instances = (ingest_mastodon.INSTANCES + ingest_mastodon.MEMBERS_ONLY
+                 + ingest_mastodon.MISSKEY)
     assert len(set(instances)) == len(instances) > 200
 
 
