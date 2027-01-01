@@ -2,7 +2,8 @@
 instances below. Together they see posts from thousands of servers. Nearly every post an
 instance shows without a token comes from another server, so an instance adds the people
 its members follow, not its members. Some instances show only their own members' posts
-without a token, and those are read too."""
+without a token, and those are read too, as are Misskey servers, which federate with
+Mastodon and are counted as the same network."""
 import asyncio
 import html
 import logging
@@ -70,6 +71,12 @@ metalhead.club mountains.social mstdn.plus muenchen.social opencoaster.net
 peoplemaking.games rheinneckar.social socialbc.ca sunny.garden theblower.au
 thecanadian.social toad.social toot.io toot.wales troet.cafe wxw.moe
 """.split())
+# Misskey servers have their own API. Of 82 tried on 2027-01-01, 18 showed more than ten
+# notes in ten minutes without a token, and on these three at least five notes in a hundred
+# were by the server's own members; the other 15 showed what the instances above show.
+# Read beside those instances for three minutes, twice, Misskey servers added 8 hashtag
+# authors to 170 and 3 to 177.
+MISSKEY = ("misskey.io", "misskey.niri.la", "nijimiss.moe")
 # Accounts mirrored from Bluesky: counting them would let one network pass as two.
 BRIDGE_SUFFIX = "@bsky.brid.gy"
 USER_AGENT = "Eyes/0.1 (+https://github.com/MMEHDI0606/Eyes)"
@@ -83,6 +90,7 @@ POLL_SECONDS = 20
 QUIET_SECONDS = 300
 RETRY_SECONDS = 60
 PAGE_SIZE = 40  # the API maximum
+MISSKEY_PAGE_SIZE = 100  # the API maximum
 MAX_PAGES = 5  # per poll: at most 75 requests per 5 minutes, the limit is 300
 # Remote posts are listed by creation time but arrive later, so read this far behind.
 LAG_SECONDS = 30
@@ -118,6 +126,30 @@ def mentions_from_status(status: dict, instance: str) -> list[Mention]:
          if a.get("type") in ("image", "gifv", "video")), "")
     return [Mention("mastodon", author, key, display, lang, created_at, url, text, media, sensitive)
             for key, display in topics.extract(text, [t["name"] for t in status["tags"]])]
+
+
+def _note_uri(note: dict, instance: str) -> str:
+    """The address Mastodon gives the same note: a note of the server itself has none."""
+    return note.get("uri") or f"https://{instance}/notes/{note['id']}"
+
+
+def mentions_from_note(note: dict, instance: str) -> list[Mention]:
+    """Mentions in one Misskey note read from `instance`. Empty for bridged accounts and
+    for accounts that mark themselves as bots. Misskey does not say a note's language."""
+    user = note["user"]
+    author = f"{user['username']}@{user.get('host') or instance}".lower()
+    if author.endswith(BRIDGE_SUFFIX) or user.get("isBot"):
+        return []
+    text = note.get("text") or ""
+    files = note.get("files") or []
+    sensitive = note.get("cw") is not None or any(f.get("isSensitive") for f in files)
+    media = "" if sensitive else next(
+        (f.get("thumbnailUrl") or "" for f in files
+         if (f.get("type") or "").startswith(("image/", "video/"))), "")
+    created_at = datetime.fromisoformat(note["createdAt"])
+    url = note.get("url") or _note_uri(note, instance)
+    return [Mention("mastodon", author, key, display, "und", created_at, url, text, media, sensitive)
+            for key, display in topics.extract(text, note.get("tags") or [])]
 
 
 async def tag_days(tag: str) -> list[int] | None:
@@ -163,6 +195,38 @@ async def _poll(client: httpx.AsyncClient, instance: str, since: int, counter: C
     return since, new
 
 
+async def _poll_misskey(client: httpx.AsyncClient, instance: str, since: int, counter: Counter,
+                        seen: dict[str, None]) -> tuple[int, bool]:
+    """The same for a Misskey server, which is asked by time in milliseconds and answers
+    newest first. `since` and the result are status ids, as in `_poll`."""
+    new = False
+    now = datetime.now(timezone.utc).timestamp()
+    resume = _status_id(now - LAG_SECONDS)
+    since = max(since, _status_id(now - config.WINDOW_SECONDS)) >> 16
+    until = resume >> 16
+    for _ in range(MAX_PAGES):
+        response = await client.post(
+            f"https://{instance}/api/notes/global-timeline",
+            json={"limit": MISSKEY_PAGE_SIZE, "sinceDate": since, "untilDate": until})
+        response.raise_for_status()
+        notes = response.json()
+        # A renote without text is a reblog.
+        fresh = [n for n in notes if _note_uri(n, instance) not in seen
+                 and (n.get("text") or not n.get("renote"))]
+        counter.saw("mastodon", datetime.now(timezone.utc), len(fresh))
+        new = new or bool(fresh)
+        for note in fresh:
+            seen[_note_uri(note, instance)] = None
+            for mention in mentions_from_note(note, instance):
+                counter.add(mention)
+        while len(seen) > REMEMBERED_POSTS:
+            del seen[next(iter(seen))]
+        if len(notes) < MISSKEY_PAGE_SIZE:
+            break
+        until = min(int(datetime.fromisoformat(n["createdAt"]).timestamp() * 1000) for n in notes)
+    return resume, new
+
+
 async def _follow(client: httpx.AsyncClient, instance: str, delay: float, counter: Counter,
                   seen: dict[str, None]) -> None:
     await asyncio.sleep(delay)
@@ -171,7 +235,8 @@ async def _follow(client: httpx.AsyncClient, instance: str, delay: float, counte
     wait = POLL_SECONDS
     while True:
         try:
-            since, new = await _poll(client, instance, since, counter, seen)
+            poll = _poll_misskey if instance in MISSKEY else _poll
+            since, new = await poll(client, instance, since, counter, seen)
             wait = POLL_SECONDS if new else min(2 * wait, QUIET_SECONDS)
             if failing:
                 log.info("%s is answering again", instance)
@@ -188,7 +253,7 @@ async def run(counter: Counter, stop: asyncio.Event) -> None:
     seen: dict[str, None] = {}  # posts already read, from any instance, oldest first
     async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=15) as client:
         async with asyncio.TaskGroup() as group:
-            instances = INSTANCES + MEMBERS_ONLY
+            instances = INSTANCES + MEMBERS_ONLY + MISSKEY
             tasks = [group.create_task(_follow(client, instance, i * POLL_SECONDS / len(instances),
                                                counter, seen))
                      for i, instance in enumerate(instances)]

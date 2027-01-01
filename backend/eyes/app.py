@@ -311,7 +311,8 @@ async def method() -> Method:
                    note=f"Public timelines polled on {len(ingest_mastodon.INSTANCES)} instances, "
                         "which show the posts their members follow, and on "
                         f"{len(ingest_mastodon.MEMBERS_ONLY)} that show only their own "
-                        "members' posts. This is a sample of Mastodon, not all of it. "
+                        f"members' posts, and on {len(ingest_mastodon.MISSKEY)} Misskey "
+                        "servers. This is a sample of Mastodon, not all of it. "
                         "Accounts that mark themselves as bots are not counted. The daily "
                         "use of a rising tag is read from mastodon.social."),
             Source(name="GDELT DOC 2.0", role="coverage",
