@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 
 import httpx
+import pytest
 
 from eyes import ingest_mastodon
 from eyes.ingest_mastodon import mentions_from_status
@@ -43,6 +44,12 @@ def test_accounts_bridged_from_bluesky_ignored():
     assert mentions_from_status(bridged, "a.example") == []
 
 
+def test_accounts_marked_as_bots_ignored():
+    bot = STATUS | {"account": STATUS["account"] | {"bot": True}}
+    assert mentions_from_status(bot, "a.example") == []
+    assert mentions_from_status(STATUS | {"account": STATUS["account"] | {"bot": False}}, "a.example")
+
+
 class FakeCounter:
     def __init__(self):
         self.posts, self.authors, self.stop = [], [], asyncio.Event()
@@ -72,7 +79,8 @@ def test_run_pages_dedupes_across_instances_and_survives_a_failing_one(monkeypat
     real_client = httpx.AsyncClient
     monkeypatch.setattr(ingest_mastodon.httpx, "AsyncClient", lambda **kw: real_client(
         transport=httpx.MockTransport(handler), **kw))
-    monkeypatch.setattr(ingest_mastodon, "INSTANCES", ("bad.example", "a.example", "c.example"))
+    monkeypatch.setattr(ingest_mastodon, "INSTANCES", ("bad.example", "a.example"))
+    monkeypatch.setattr(ingest_mastodon, "MEMBERS_ONLY", ("c.example",))
     monkeypatch.setattr(ingest_mastodon, "POLL_SECONDS", 0.3)
     monkeypatch.setattr(ingest_mastodon, "RETRY_SECONDS", 0.05)
 
@@ -84,6 +92,33 @@ def test_run_pages_dedupes_across_instances_and_survives_a_failing_one(monkeypat
                if r.name == "eyes.ingest_mastodon") == 1
     assert sum(r.url.host == "bad.example" for r in requests) > 1
     assert all(r.headers["user-agent"] == ingest_mastodon.USER_AGENT for r in requests)
+    assert {r.url.host for r in requests if r.url.params.get("local") == "true"} == {"c.example"}
+
+
+def test_instance_that_shows_nothing_new_is_asked_less_often(monkeypatch):
+    class Done(Exception):
+        pass
+
+    waits, answers = [], [True, False, False, False, False, False, True]
+
+    async def poll(client, instance, since, counter, seen):
+        if not answers:
+            raise Done
+        return since, answers.pop(0)
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(ingest_mastodon, "_poll", poll)
+    monkeypatch.setattr(ingest_mastodon.asyncio, "sleep", sleep)
+    with pytest.raises(Done):
+        asyncio.run(ingest_mastodon._follow(None, "a.example", 7, None, {}))
+    assert waits == [7, 20, 40, 80, 160, 300, 300, 20]
+
+
+def test_instances_are_listed_once():
+    instances = ingest_mastodon.INSTANCES + ingest_mastodon.MEMBERS_ONLY
+    assert len(set(instances)) == len(instances) > 200
 
 
 def test_tag_days_are_the_accounts_of_each_day_or_none_without_an_answer(monkeypatch):

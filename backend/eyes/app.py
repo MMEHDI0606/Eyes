@@ -308,9 +308,12 @@ async def method() -> Method:
                    note="Public stream of all Bluesky posts. Posts only; reposts are not counted."),
             Source(name="Mastodon", role="social",
                    url="https://docs.joinmastodon.org/methods/timelines/",
-                   note="Public timelines polled on six instances. This is a sample of "
-                        "Mastodon, not all of it. The daily use of a rising tag is read "
-                        "from mastodon.social."),
+                   note=f"Public timelines polled on {len(ingest_mastodon.INSTANCES)} instances, "
+                        "which show the posts their members follow, and on "
+                        f"{len(ingest_mastodon.MEMBERS_ONLY)} that show only their own "
+                        "members' posts. This is a sample of Mastodon, not all of it. "
+                        "Accounts that mark themselves as bots are not counted. The daily "
+                        "use of a rising tag is read from mastodon.social."),
             Source(name="GDELT DOC 2.0", role="coverage",
                    url="https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/",
                    note="Global online news index, searched for each flagged topic. "

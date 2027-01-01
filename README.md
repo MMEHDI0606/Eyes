@@ -10,7 +10,8 @@ A gap can mean a story is false, local, or simply slow to be picked up.
 ## How a topic gets flagged
 
 1. Every post on Bluesky and a sample of Mastodon is read, and distinct authors are
-   counted per hashtag, per network, per hour. Reposts are not counted.
+   counted per hashtag, per network, per hour. Reposts are not counted, nor are Mastodon
+   accounts that mark themselves as bots.
 2. A topic spikes when, for two hours in a row, it has at least 30 distinct authors,
    appears on both networks, and sits far above its own normal: a robust score of 3.5 or
    more against the median and median absolute deviation of its previous 7 days.

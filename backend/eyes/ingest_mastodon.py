@@ -1,5 +1,8 @@
 """Mastodon ingestion by polling public federated timelines, which need no token on the
-instances below. Together they see posts from thousands of servers."""
+instances below. Together they see posts from thousands of servers. Nearly every post an
+instance shows without a token comes from another server, so an instance adds the people
+its members follow, not its members. Some instances show only their own members' posts
+without a token, and those are read too."""
 import asyncio
 import html
 import logging
@@ -15,8 +18,58 @@ from .models import Mention
 log = logging.getLogger("eyes.ingest_mastodon")
 
 # Each must answer /api/v1/timelines/public without auth, and its accounts must live on
-# the same domain as its API, or one author would get two ids.
-INSTANCES = ("mas.to", "mastodon.world", "mastodonapp.uk", "mstdn.jp", "piaille.fr", "c.im")
+# the same domain as its API, or one author would get two ids. These are the 229 of 372
+# servers that passed both tests on 2027-01-01: the list of joinmastodon.org and servers
+# of regions it lacks. Read together for three minutes, they showed 264 authors who used
+# a hashtag; the six that were read before showed 201 of them.
+INSTANCES = tuple("""
+101010.pl 23.illuminati.org aipi.social ani.work archaeo.social arvr.social aus.social
+bahn.social bark.lgbt blorbo.social bolha.us bologna.one bonn.social burningboard.net
+burnout.cafe c.im c7.io climatejustice.social colorid.es connectop.us cultur.social
+cville.online darmstadt.social datasci.social devhub.social devianze.city dmv.community
+donphan.social dresden.network drupal.community earth.law elekk.xyz en.osm.town
+epicure.social est.social eupolicy.social expressional.social fairmove.net fandom.garden
+fedi.at fedibird.com fediscience.org flipboard.social fosstodon.org fpl.social fpv.social
+frankfurt.social friendsofdesoto.social frontrange.co fulda.social furries.club
+furry.engineer gamepad.club gamerstavern.online gardenstate.social gayfr.social
+gaygeek.social glasgow.social graphics.social graz.social growers.social h-net.social h4.io
+hear-me.social hometech.social hoosier.social ieji.de indieweb.social jazztodon.com
+journa.host kanoa.de karlsruhe-social.de katholisch.social kcmo.social kolektiva.social
+kurry.social kzoo.to leipzig.town lewacki.space library.love lsbt.me machteburch.social
+mamot.fr mapstodon.space mas.to mast.hpc.social mast.lat masto.es masto.nu masto.nyc
+masto.pt masto.yttrx.com mastodon-belgium.be mastodon-swiss.org mastodon.au mastodon.bd
+mastodon.be mastodon.bida.im mastodon.cl mastodon.cloud mastodon.com.br mastodon.com.pl
+mastodon.com.tr mastodon.cr mastodon.de mastodon.ee mastodon.energy mastodon.eus
+mastodon.gal mastodon.gamedev.place mastodon.gougere.fr mastodon.hk mastodon.hosnet.fr
+mastodon.ie mastodon.iow.social mastodon.la mastodon.me.uk mastodon.nl mastodon.nz
+mastodon.org.uk mastodon.pirateparty.be mastodon.scot mastodon.sdf.org mastodon.sg
+mastodon.tn mastodon.uno mastodon.vlaanderen mastodon.wien mastodon.world mastodon.xyz
+mastodonapp.uk mastodonczech.cz mastodontech.de mathstodon.xyz mementomori.social
+mindly.social mograph.social momou.social mstdn.business mstdn.dk mstdn.jp mstdn.science
+muri.network musician.social musicworld.social mustard.blog nerdculture.de newforest.social
+newsie.social nfld.me noc.social norden.social nrw.social nwb.social o3o.ca okla.social
+oldenburg.social oslo.town paktodon.asia pawb.fun phpc.social piaille.fr planet.moe
+planetearth.social pointless.chat poliversity.it pouet.space privacysafe.social psu.social
+qdon.space rail.chat retro-gaiden.com rivals.space rollenspiel.social ruby.social
+ruhr.social saint-paul.us sakurajima.moe sciences.social sfba.social shelter.moe
+silversword.online skastodon.com snabelen.no socel.net social.anoxinon.de social.cologne
+social.coop social.main-angler.de social.net.ua social.roadfm.fr social.sndevs.com
+social.spejset.org social.tchncs.de spore.social synapse.cafe syzito.xyz tea.codes
+techhub.social techtoots.com theatl.social tilde.zone tkz.one toki.social tooot.im toot.kiwi
+toot.re toot.si tooter.social tooting.ch toots.nu town.voyager.blue troet.fediverse.at
+tuiter.rocks tyrol.social umbracocommunity.social union.place universeodon.com uri.life
+urusai.social varese.social veganism.social vkl.world w3c.social wehavecookies.social
+wien.rocks witter.cz woof.tech zhub.link
+""".split())
+# These refuse the first test but show the posts of their own members without auth: 28 of
+# the 84 servers that refused it on 2027-01-01. Together they showed 50 posts in ten minutes.
+MEMBERS_ONLY = tuple("""
+boriken.social chaos.social col.social cupoftea.social cyberplace.social defcon.social
+famichiki.jp freiburg.social infosec.exchange mastodon.africa mastodon.art mastodon.green
+metalhead.club mountains.social mstdn.plus muenchen.social opencoaster.net
+peoplemaking.games rheinneckar.social socialbc.ca sunny.garden theblower.au
+thecanadian.social toad.social toot.io toot.wales troet.cafe wxw.moe
+""".split())
 # Accounts mirrored from Bluesky: counting them would let one network pass as two.
 BRIDGE_SUFFIX = "@bsky.brid.gy"
 USER_AGENT = "Eyes/0.1 (+https://github.com/MMEHDI0606/Eyes)"
@@ -25,6 +78,9 @@ USER_AGENT = "Eyes/0.1 (+https://github.com/MMEHDI0606/Eyes)"
 HISTORY_INSTANCE = "mastodon.social"
 
 POLL_SECONDS = 20
+# An instance whose last answer held no post that was new is asked after twice the wait,
+# up to this: most show only what a larger one has shown already.
+QUIET_SECONDS = 300
 RETRY_SECONDS = 60
 PAGE_SIZE = 40  # the API maximum
 MAX_PAGES = 5  # per poll: at most 75 requests per 5 minutes, the limit is 300
@@ -46,9 +102,10 @@ def _status_id(timestamp: float) -> int:
 
 
 def mentions_from_status(status: dict, instance: str) -> list[Mention]:
-    """Mentions in one status read from `instance`. Empty for reblogs and bridged accounts."""
+    """Mentions in one status read from `instance`. Empty for reblogs, for bridged accounts
+    and for accounts that mark themselves as bots."""
     acct = status["account"]["acct"].lower()
-    if status.get("reblog") or acct.endswith(BRIDGE_SUFFIX):
+    if status.get("reblog") or acct.endswith(BRIDGE_SUFFIX) or status["account"].get("bot"):
         return []
     text = _plain(status["content"])
     author = acct if "@" in acct else f"{acct}@{instance}"
@@ -77,19 +134,23 @@ async def tag_days(tag: str) -> list[int] | None:
 
 
 async def _poll(client: httpx.AsyncClient, instance: str, since: int, counter: Counter,
-                seen: dict[str, None]) -> int:
-    """Read statuses with ids after `since`, oldest page first. Returns where to resume."""
+                seen: dict[str, None]) -> tuple[int, bool]:
+    """Read statuses with ids after `since`, oldest page first. Returns where to resume
+    and whether any post was new."""
+    new = False
     now = datetime.now(timezone.utc).timestamp()
     since = max(since, _status_id(now - config.WINDOW_SECONDS))
     until = _status_id(now - LAG_SECONDS)
+    local = {"local": "true"} if instance in MEMBERS_ONLY else {}
     for _ in range(MAX_PAGES):
         response = await client.get(
             f"https://{instance}/api/v1/timelines/public",
-            params={"limit": PAGE_SIZE, "min_id": since, "max_id": until})
+            params={"limit": PAGE_SIZE, "min_id": since, "max_id": until} | local)
         response.raise_for_status()
         statuses = response.json()
         fresh = [s for s in statuses if s["uri"] not in seen and not s.get("reblog")]
         counter.saw("mastodon", datetime.now(timezone.utc), len(fresh))
+        new = new or bool(fresh)
         for status in fresh:
             seen[status["uri"]] = None
             for mention in mentions_from_status(status, instance):
@@ -97,9 +158,9 @@ async def _poll(client: httpx.AsyncClient, instance: str, since: int, counter: C
         while len(seen) > REMEMBERED_POSTS:
             del seen[next(iter(seen))]
         if len(statuses) < PAGE_SIZE:
-            return until
+            return until, new
         since = max(int(s["id"]) for s in statuses)
-    return since
+    return since, new
 
 
 async def _follow(client: httpx.AsyncClient, instance: str, delay: float, counter: Counter,
@@ -107,9 +168,11 @@ async def _follow(client: httpx.AsyncClient, instance: str, delay: float, counte
     await asyncio.sleep(delay)
     since = _status_id(datetime.now(timezone.utc).timestamp() - LAG_SECONDS - POLL_SECONDS)
     failing = False
+    wait = POLL_SECONDS
     while True:
         try:
-            since = await _poll(client, instance, since, counter, seen)
+            since, new = await _poll(client, instance, since, counter, seen)
+            wait = POLL_SECONDS if new else min(2 * wait, QUIET_SECONDS)
             if failing:
                 log.info("%s is answering again", instance)
             failing = False
@@ -117,7 +180,7 @@ async def _follow(client: httpx.AsyncClient, instance: str, delay: float, counte
             if not failing:
                 log.warning("%s failed, retrying every %ds: %r", instance, RETRY_SECONDS, e)
             failing = True
-        await asyncio.sleep(RETRY_SECONDS if failing else POLL_SECONDS)
+        await asyncio.sleep(RETRY_SECONDS if failing else wait)
 
 
 async def run(counter: Counter, stop: asyncio.Event) -> None:
@@ -125,9 +188,10 @@ async def run(counter: Counter, stop: asyncio.Event) -> None:
     seen: dict[str, None] = {}  # posts already read, from any instance, oldest first
     async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=15) as client:
         async with asyncio.TaskGroup() as group:
-            tasks = [group.create_task(_follow(client, instance, i * POLL_SECONDS / len(INSTANCES),
+            instances = INSTANCES + MEMBERS_ONLY
+            tasks = [group.create_task(_follow(client, instance, i * POLL_SECONDS / len(instances),
                                                counter, seen))
-                     for i, instance in enumerate(INSTANCES)]
+                     for i, instance in enumerate(instances)]
             await stop.wait()
             for task in tasks:
                 task.cancel()
